@@ -31,7 +31,7 @@ def test_cli_help():
 
 def test_cli_subcommand_helps():
     runner = CliRunner()
-    for sub in ["list", "create", "compute", "shell", "exec", "gpu", "chat", "forward", "push", "pull", "install", "stop", "clone", "rename", "delete", "status", "login", "ui", "web", "dashboard", "free"]:
+    for sub in ["list", "create", "compute", "shell", "exec", "gpu", "chat", "forward", "push", "pull", "install", "stop", "clone", "rename", "delete", "status", "login", "ui", "web", "dashboard", "free", "generate", "import"]:
         result = runner.invoke(cli, [sub, "--help"])
         assert result.exit_code == 0, f"Command {sub} --help failed: {result.output}"
 
@@ -149,6 +149,28 @@ def test_cli_credentials_offline():
         res = runner.invoke(cli, ["credentials", "-j"])
         assert res.exit_code == 0
         assert '"status": "offline"' in res.output
+
+
+def test_cli_generate_command():
+    from unittest.mock import patch
+    runner = CliRunner()
+    with patch("molab_cli.client.MoLabClient.generate_with_ai", return_value="nb_gen123"), \
+         patch("molab_cli.client.MoLabClient.update_compute", return_value={"success": True}):
+        res = runner.invoke(cli, ["generate", "Build a neural network classifier", "--title", "NN Classifier"])
+        assert res.exit_code == 0
+        assert "nb_gen123" in res.output
+        assert "AI Notebook Generated Successfully!" in res.output
+
+
+def test_cli_import_command():
+    from unittest.mock import patch
+    runner = CliRunner()
+    with patch("molab_cli.client.MoLabClient.import_from_url", return_value="nb_imp456"), \
+         patch("molab_cli.client.MoLabClient.update_compute", return_value={"success": True}):
+        res = runner.invoke(cli, ["import", "https://github.com/user/repo/blob/main/model.py", "--title", "Model Import"])
+        assert res.exit_code == 0
+        assert "nb_imp456" in res.output
+        assert "Notebook Imported Successfully!" in res.output
 
 
 

@@ -23,7 +23,7 @@ from molab_cli.keepalive import KeepaliveManager
 from molab_cli.sandbox import SandboxSession
 from molab_cli.vault import MoLabVault
 
-app = FastAPI(title="MoLab Cloud GPU Dashboard", version="2.4.0")
+app = FastAPI(title="MoLab Cloud GPU Dashboard", version="2.5.0")
 
 
 DASHBOARD_HTML = """<!DOCTYPE html>
@@ -69,7 +69,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
         <div>
           <h1 class="font-bold text-lg leading-tight flex items-center space-x-2">
             <span>MoLab Control Center</span>
-            <span class="text-xs px-2 py-0.5 rounded bg-blackwell/20 text-blackwell border border-blackwell/30 font-mono">v2.3.1</span>
+            <span class="text-xs px-2 py-0.5 rounded bg-blackwell/20 text-blackwell border border-blackwell/30 font-mono">v2.5.0</span>
           </h1>
           <p class="text-xs text-gray-400">NVIDIA RTX PRO 6000 Blackwell Server Fabric (96GB VRAM)</p>
         </div>

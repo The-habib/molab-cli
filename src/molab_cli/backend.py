@@ -46,8 +46,11 @@ class MarimoBackendClient:
         self._ensure_resolved()
         return self.session.auth_token
 
-    def _http_client(self, timeout: float = 20.0) -> httpx.Client:
-        return httpx.Client(timeout=timeout)
+    def _http_client(self, timeout: float = 20.0, extra_headers: Optional[Dict[str, str]] = None) -> httpx.Client:
+        headers = {"Authorization": f"Bearer {self.token}"}
+        if extra_headers:
+            headers.update(extra_headers)
+        return httpx.Client(timeout=timeout, headers=headers)
 
     # =========================================================================
     # System Telemetry & Hardware Usage
@@ -55,7 +58,7 @@ class MarimoBackendClient:
 
     def get_usage(self) -> Dict[str, Any]:
         """Fetch real-time cgroup memory, available host memory, and Marimo process RAM."""
-        url = f"{self.base_url}/api/usage?token={self.token}"
+        url = f"{self.base_url}/api/usage?access_token={self.token}"
         with self._http_client() as client:
             resp = client.get(url)
             if resp.status_code != 200:
@@ -103,7 +106,7 @@ class MarimoBackendClient:
 
     def get_server_version(self) -> str:
         """Fetch remote Marimo version string."""
-        url = f"{self.base_url}/api/version?token={self.token}"
+        url = f"{self.base_url}/api/version?access_token={self.token}"
         headers = {"Authorization": f"Bearer {self.token}"}
         with self._http_client() as client:
             resp = client.get(url, headers=headers)
@@ -113,7 +116,7 @@ class MarimoBackendClient:
 
     def get_environment(self) -> Dict[str, Any]:
         """Fetch complete remote system environment specs (OS, gVisor, Python, Node, uv, dependencies)."""
-        url = f"{self.base_url}/api/environment?token={self.token}"
+        url = f"{self.base_url}/api/environment?access_token={self.token}"
         headers = {"Authorization": f"Bearer {self.token}"}
         with self._http_client() as client:
             resp = client.get(url, headers=headers)
@@ -123,7 +126,7 @@ class MarimoBackendClient:
 
     def get_server_status(self) -> Dict[str, Any]:
         """Fetch server health, notebook filenames, active sessions, and LSP state."""
-        url = f"{self.base_url}/api/status?token={self.token}"
+        url = f"{self.base_url}/api/status?access_token={self.token}"
         headers = {"Authorization": f"Bearer {self.token}"}
         with self._http_client() as client:
             resp = client.get(url, headers=headers)
@@ -133,7 +136,7 @@ class MarimoBackendClient:
 
     def get_connections(self) -> Dict[str, Any]:
         """Fetch active WebSocket connection counts."""
-        url = f"{self.base_url}/api/status/connections?token={self.token}"
+        url = f"{self.base_url}/api/status/connections?access_token={self.token}"
         headers = {"Authorization": f"Bearer {self.token}"}
         with self._http_client() as client:
             resp = client.get(url, headers=headers)
@@ -143,7 +146,7 @@ class MarimoBackendClient:
 
     def get_sessions(self) -> Dict[str, Any]:
         """Fetch dictionary of active notebook sessions."""
-        url = f"{self.base_url}/api/sessions?token={self.token}"
+        url = f"{self.base_url}/api/sessions?access_token={self.token}"
         headers = {"Authorization": f"Bearer {self.token}"}
         with self._http_client() as client:
             resp = client.get(url, headers=headers)
@@ -153,7 +156,7 @@ class MarimoBackendClient:
 
     def get_thumbnail(self, output_path: Optional[str] = None) -> Union[str, bytes]:
         """Generate and retrieve visual Open Graph SVG thumbnail of the notebook."""
-        url = f"{self.base_url}/og/thumbnail?token={self.token}"
+        url = f"{self.base_url}/og/thumbnail?access_token={self.token}"
         headers = {"Authorization": f"Bearer {self.token}"}
         with self._http_client() as client:
             resp = client.get(url, headers=headers)
@@ -177,7 +180,7 @@ class MarimoBackendClient:
 
     def list_files(self, path: str = ".") -> List[Dict[str, Any]]:
         """List files and directories directly over native HTTP JSON endpoint."""
-        url = f"{self.base_url}/api/files/list_files?token={self.token}"
+        url = f"{self.base_url}/api/files/list_files?access_token={self.token}"
         with self._http_client() as client:
             resp = client.post(url, json={"path": path})
             if resp.status_code != 200:
@@ -187,7 +190,7 @@ class MarimoBackendClient:
 
     def file_details(self, path: str) -> Dict[str, Any]:
         """Fetch metadata, mime type, and contents of a file."""
-        url = f"{self.base_url}/api/files/file_details?token={self.token}"
+        url = f"{self.base_url}/api/files/file_details?access_token={self.token}"
         with self._http_client() as client:
             resp = client.post(url, json={"path": path})
             if resp.status_code != 200:
@@ -204,7 +207,7 @@ class MarimoBackendClient:
 
     def update_file(self, path: str, contents: str) -> bool:
         """Update contents of an existing file on the remote pod."""
-        url = f"{self.base_url}/api/files/update?token={self.token}"
+        url = f"{self.base_url}/api/files/update?access_token={self.token}"
         with self._http_client() as client:
             resp = client.post(url, json={"path": path, "contents": contents})
             if resp.status_code == 200:
@@ -214,21 +217,21 @@ class MarimoBackendClient:
 
     def copy_file(self, src: str, dst: str) -> bool:
         """Instant server-side copy without transferring data back to client."""
-        url = f"{self.base_url}/api/files/copy?token={self.token}"
+        url = f"{self.base_url}/api/files/copy?access_token={self.token}"
         with self._http_client() as client:
             resp = client.post(url, json={"path": src, "newPath": dst})
             return resp.status_code == 200
 
     def move_file(self, src: str, dst: str) -> bool:
         """Instant server-side move or rename."""
-        url = f"{self.base_url}/api/files/move?token={self.token}"
+        url = f"{self.base_url}/api/files/move?access_token={self.token}"
         with self._http_client() as client:
             resp = client.post(url, json={"path": src, "newPath": dst})
             return resp.status_code == 200
 
     def delete_file(self, path: str) -> bool:
         """Delete file or directory directly on the pod."""
-        url = f"{self.base_url}/api/files/delete?token={self.token}"
+        url = f"{self.base_url}/api/files/delete?access_token={self.token}"
         with self._http_client() as client:
             resp = client.post(url, json={"path": path})
             return resp.status_code == 200
@@ -241,7 +244,7 @@ class MarimoBackendClient:
         limit: int = 100,
     ) -> List[Dict[str, Any]]:
         """Fast server-side file and directory search."""
-        url = f"{self.base_url}/api/files/search?token={self.token}"
+        url = f"{self.base_url}/api/files/search?access_token={self.token}"
         payload = {
             "query": query,
             "path": path,
@@ -299,14 +302,14 @@ class MarimoBackendClient:
         sess_id = f"molab_export_{uuid.uuid4().hex[:8]}"
         ws_url = (
             self.base_url.replace("https://", "wss://").replace("http://", "ws://")
-            + f"/ws?session_id={sess_id}&file={file_key}&token={self.token}"
+            + f"/ws?session_id={sess_id}&file={file_key}&access_token={self.token}"
         )
 
         async def _run_export():
             # Open temporary session channel
             async with websockets.connect(ws_url, close_timeout=3.0):
-                headers = {"Marimo-Session-Id": sess_id}
-                url = f"{self.base_url}/api/export/{endpoint}?token={self.token}"
+                headers = {"Marimo-Session-Id": sess_id, "Authorization": f"Bearer {self.token}"}
+                url = f"{self.base_url}/api/export/{endpoint}?access_token={self.token}"
                 with httpx.Client(timeout=30.0) as client:
                     resp = client.post(url, headers=headers, json=payload)
                     if resp.status_code != 200:
@@ -337,7 +340,7 @@ class MarimoBackendClient:
         sess_id = f"molab_eval_{uuid.uuid4().hex[:8]}"
         ws_url = (
             self.base_url.replace("https://", "wss://").replace("http://", "ws://")
-            + f"/ws?session_id={sess_id}&file={file_key}&token={self.token}"
+            + f"/ws?session_id={sess_id}&file={file_key}&access_token={self.token}"
         )
 
         async def _run_eval():
@@ -357,8 +360,8 @@ class MarimoBackendClient:
                     pass
 
                 # 3. Dispatch scratchpad execution request
-                headers = {"Marimo-Session-Id": sess_id}
-                url = f"{self.base_url}/api/kernel/scratchpad/run?token={self.token}"
+                headers = {"Marimo-Session-Id": sess_id, "Authorization": f"Bearer {self.token}"}
+                url = f"{self.base_url}/api/kernel/scratchpad/run?access_token={self.token}"
                 with httpx.Client(timeout=10.0) as client:
                     resp = client.post(url, headers=headers, json={"code": code})
                     if resp.status_code != 200:
@@ -426,12 +429,12 @@ class MarimoBackendClient:
     def get_kernel_status(self, file_key: str = "notebook.py") -> Dict[str, Any]:
         """Check if Python kernel is IDLE or RUNNING."""
         sess_id = f"molab_kstatus_{uuid.uuid4().hex[:8]}"
-        ws_url = self.base_url.replace("https://", "wss://").replace("http://", "ws://") + f"/ws?session_id={sess_id}&file={file_key}&token={self.token}"
+        ws_url = self.base_url.replace("https://", "wss://").replace("http://", "ws://") + f"/ws?session_id={sess_id}&file={file_key}&access_token={self.token}"
 
         async def _check_status():
             async with websockets.connect(ws_url, close_timeout=3.0):
-                headers = {"Marimo-Session-Id": sess_id}
-                url = f"{self.base_url}/api/kernel/status?token={self.token}"
+                headers = {"Marimo-Session-Id": sess_id, "Authorization": f"Bearer {self.token}"}
+                url = f"{self.base_url}/api/kernel/status?access_token={self.token}"
                 with httpx.Client(timeout=5.0) as client:
                     resp = client.get(url, headers=headers)
                     if resp.status_code == 200:
@@ -443,12 +446,12 @@ class MarimoBackendClient:
     def restart_kernel(self, file_key: str = "notebook.py") -> bool:
         """Perform a soft restart of the Python kernel without restarting the pod container."""
         sess_id = f"molab_krestart_{uuid.uuid4().hex[:8]}"
-        ws_url = self.base_url.replace("https://", "wss://").replace("http://", "ws://") + f"/ws?session_id={sess_id}&file={file_key}&token={self.token}"
+        ws_url = self.base_url.replace("https://", "wss://").replace("http://", "ws://") + f"/ws?session_id={sess_id}&file={file_key}&access_token={self.token}"
 
         async def _restart():
             async with websockets.connect(ws_url, close_timeout=3.0):
-                headers = {"Marimo-Session-Id": sess_id}
-                url = f"{self.base_url}/api/kernel/restart_session?token={self.token}"
+                headers = {"Marimo-Session-Id": sess_id, "Authorization": f"Bearer {self.token}"}
+                url = f"{self.base_url}/api/kernel/restart_session?access_token={self.token}"
                 with httpx.Client(timeout=10.0) as client:
                     resp = client.post(url, headers=headers, json={})
                     return resp.status_code == 200
@@ -458,12 +461,12 @@ class MarimoBackendClient:
     def interrupt_kernel(self, file_key: str = "notebook.py") -> bool:
         """Interrupt any long-running execution cell in the kernel."""
         sess_id = f"molab_kint_{uuid.uuid4().hex[:8]}"
-        ws_url = self.base_url.replace("https://", "wss://").replace("http://", "ws://") + f"/ws?session_id={sess_id}&file={file_key}&token={self.token}"
+        ws_url = self.base_url.replace("https://", "wss://").replace("http://", "ws://") + f"/ws?session_id={sess_id}&file={file_key}&access_token={self.token}"
 
         async def _interrupt():
             async with websockets.connect(ws_url, close_timeout=3.0):
-                headers = {"Marimo-Session-Id": sess_id}
-                url = f"{self.base_url}/api/kernel/interrupt?token={self.token}"
+                headers = {"Marimo-Session-Id": sess_id, "Authorization": f"Bearer {self.token}"}
+                url = f"{self.base_url}/api/kernel/interrupt?access_token={self.token}"
                 with httpx.Client(timeout=5.0) as client:
                     resp = client.post(url, headers=headers, json={})
                     return resp.status_code == 200
@@ -476,7 +479,7 @@ class MarimoBackendClient:
 
     def list_packages(self) -> List[Dict[str, Any]]:
         """List packages installed on the pod."""
-        url = f"{self.base_url}/api/packages/list?token={self.token}"
+        url = f"{self.base_url}/api/packages/list?access_token={self.token}"
         with self._http_client() as client:
             resp = client.get(url)
             if resp.status_code == 200:
@@ -485,7 +488,7 @@ class MarimoBackendClient:
 
     def add_package(self, package_name: str, upgrade: bool = False) -> Dict[str, Any]:
         """Install a Python package natively on the pod."""
-        url = f"{self.base_url}/api/packages/add?token={self.token}"
+        url = f"{self.base_url}/api/packages/add?access_token={self.token}"
         with self._http_client(timeout=120.0) as client:
             resp = client.post(url, json={"package": package_name, "upgrade": upgrade})
             if resp.status_code == 200:

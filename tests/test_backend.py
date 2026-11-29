@@ -187,3 +187,27 @@ def test_environment_and_diagnostics(mock_session):
         thumb = client.get_thumbnail()
         assert "<svg>" in thumb
 
+
+def test_molab_client_check_synced_url():
+    from molab_cli.client import MoLabClient
+    cli = MoLabClient()
+    mock_body = (
+        '0:{"a":"$@1","f":"","q":"","i":false}\n'
+        '1:{"success":true,"data":{"exists":false,"fileStatus":"exists","notebookSource":{"rawUrl":"https://raw.githubusercontent.com/org/repo/main/nb.py","filename":"nb.py"}}}'
+    )
+    with patch.object(cli, "fetch_url", return_value=(200, mock_body, {})):
+        res = cli.check_synced_url("https://github.com/org/repo/blob/main/nb.py")
+        assert res["fileStatus"] == "exists"
+        assert res["notebookSource"]["filename"] == "nb.py"
+
+
+def test_molab_client_import_from_url():
+    from molab_cli.client import MoLabClient
+    cli = MoLabClient()
+    with patch.object(cli, "check_synced_url", return_value={"notebookSource": {"rawUrl": "https://raw.github/nb.py", "filename": "nb.py"}}), \
+         patch.object(cli, "fetch_url", return_value=(200, "import marimo as mo", {})), \
+         patch.object(cli, "create_notebook", return_value="nb_new123"), \
+         patch.object(cli, "rename_notebook"):
+        nb_id = cli.import_from_url("https://github.com/org/repo/blob/main/nb.py")
+        assert nb_id == "nb_new123"
+

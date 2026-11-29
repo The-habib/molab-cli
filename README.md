@@ -1,453 +1,324 @@
-<p align="center">
-  <img src="assets/hero.png" alt="MoLab CLI - Cloud GPU Orchestrator" width="100%" />
-</p>
+<div align="center">
 
-# MoLab CLI — Autonomous Cloud GPU Orchestrator
+<img src="assets/hero.png" alt="MoLab CLI — Autonomous NVIDIA Blackwell 96GB Cloud Studio" width="100%" />
 
-<p align="center">
-  <strong>High-performance, general-purpose GPU execution platform and AI agent bridge for NVIDIA RTX PRO 6000 Blackwell (96GB VRAM) compute environments on MoLab & CoreWeave.</strong>
-</p>
+<br />
 
-<p align="center">
-  <a href="#"><img src="https://img.shields.io/badge/Version-v2.5.0-blue.svg" alt="Version"></a>
-  <a href="#"><img src="https://img.shields.io/badge/Engine-Anti--Idle%20%26%20Multi--Pod%20Orchestrator%20v2.5-0ea5e9.svg" alt="Orchestration"></a>
-  <a href="#"><img src="https://img.shields.io/badge/GPU-NVIDIA%20Blackwell%20(96GB%20VRAM)-76b900.svg" alt="GPU"></a>
-  <a href="#"><img src="https://img.shields.io/badge/Transfer-Native%20HTTP%20SSE%20Streaming-success.svg" alt="File Transfer"></a>
-  <a href="#"><img src="https://img.shields.io/badge/Jobs-SQLite%20WAL%20DAG%20%26%20Batch%20Queue-orange.svg" alt="Jobs"></a>
-  <a href="#"><img src="https://img.shields.io/badge/Persistence-100%25%20On--MoLab%20Vault%20%26%20Keepalive-emerald.svg" alt="Persistence"></a>
-  <a href="#"><img src="https://img.shields.io/badge/Agent%20Ready-MCP%20JSON--RPC%202.0%20(48%20Tools)-purple.svg" alt="MCP"></a>
-  <a href="#"><img src="https://img.shields.io/badge/Tests-210%20Passed%20(100%25)-success.svg" alt="Tests"></a>
-  <a href="#"><img src="https://img.shields.io/badge/Platform-Termux%20%7C%20Linux%20%7C%20macOS%20%7C%20Windows-informational.svg" alt="Platform"></a>
-  <a href="#"><img src="https://img.shields.io/badge/Python-3.10%2B-brightgreen.svg" alt="Python"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="License"></a>
-</p>
+# ⚡ MoLab CLI
 
----
+**Autonomous Cloud Blackwell GPU Orchestrator, Zero-Storage 3D Render Studio & AI Agent Runtime**
 
-## 🚀 Overview
+[![Version](https://img.shields.io/badge/Release-v2.5.0-06B6D4?style=for-the-badge&logo=python&logoColor=white)](CHANGELOG.md)
+[![Blackwell GPU](https://img.shields.io/badge/NVIDIA-RTX_PRO_6000_Blackwell_96GB-76B900?style=for-the-badge&logo=nvidia&logoColor=white)](#-hardware-specifications)
+[![CLI Commands](https://img.shields.io/badge/CLI-60_Commands-0EA5E9?style=for-the-badge&logo=gnubash&logoColor=white)](#-command-line-reference)
+[![MCP Server](https://img.shields.io/badge/MCP_Server-48_Typed_Tools-8B5CF6?style=for-the-badge&logo=anthropic&logoColor=white)](#-model-context-protocol-mcp)
+[![Tests](https://img.shields.io/badge/Tests-214_Passed_(100%25)-22C55E?style=for-the-badge&logo=pytest&logoColor=white)](docs/TESTING.md)
+[![License](https://img.shields.io/badge/License-MIT-F59E0B?style=for-the-badge)](LICENSE)
 
-`molab-cli` (invoked as `molab` or `molabctl`) transforms ephemeral cloud GPU sandboxes into an industrial-grade compute fabric. Designed from the ground up for developers, researchers, and autonomous AI coding agents, it connects lightweight local environments (like **Termux on Android**, laptops, or remote CI/CD runners) directly to **NVIDIA RTX PRO 6000 Blackwell Server Edition (96GB VRAM)** pods with **zero bytes of local storage used**.
+<br />
 
-Whether orchestrating 4K neural video enhancement pipelines, hosting 27B+ uncompressed language models, transcribing speech with Whisper, or executing long-running background training jobs, `molab-cli` delivers enterprise reliability through native HTTP/2 streaming, SQLite-backed state tracking, and open standards like the **Model Context Protocol (MCP)**.
+[**🎬 3D & Film Showcase**](#-built-with-molab-cli--96gb-blackwell-studio) &nbsp;&bull;&nbsp;
+[**🖥️ Live UI Screenshots**](#-see-it-in-action--tui--web-control-center) &nbsp;&bull;&nbsp;
+[**🚀 Quick Start**](#-quick-start) &nbsp;&bull;&nbsp;
+[**🏛️ Architecture**](#%EF%B8%8F-system-architecture) &nbsp;&bull;&nbsp;
+[**📖 Commands (60)**](#-command-line-reference) &nbsp;&bull;&nbsp;
+[**🤖 MCP & SDK**](#-model-context-protocol-mcp) &nbsp;&bull;&nbsp;
+[**📚 Docs**](#-documentation-suite)
+
+</div>
 
 ---
 
-## 💡 Why This Project Exists
+## 🔥 Why MoLab CLI?
 
-Running high-end GPU workloads in the cloud shouldn't mean juggling fragmented web consoles, manual SSH keys, and fragile browser uploads. Traditional cloud notebook interfaces break down when scripts run long, connections drop, or large datasets are transferred.
+Stop fighting browser timeouts, fragile WebSocket shells, and 0-byte local flash limits. **`molab-cli`** (`molab` / `molabctl`) turns ephemeral **NVIDIA RTX PRO 6000 Blackwell (96 GB GDDR7 VRAM)** pods into a permanent, agent-ready supercomputer you control from **Windows, macOS, Linux, Termux, or AI IDEs** — with **0 bytes of checkpoints or render caches stored locally**.
 
-`molab-cli` bridges that gap:
-- **Zero Terminal Buffer Bottlenecks:** Bypasses kernel PTY 4096-byte WebSocket limitations using direct Marimo HTTP/2 streaming endpoints (`/api/files/create` and `/api/files/download`) for full-bandwidth binary transfers.
-- **Safe Multi-Pod Coexistence:** Intelligently audits active GPU pods (`molab free`) to prevent accidental disruptions of running production jobs or inference servers.
-- **Autonomous Multi-Pod Batch Engine:** Features resource-aware dynamic GPU scheduling, DAG dependency resolution, transactional task leases, and isolated webhook delivery across multi-task pipelines (`molab batch`).
-- **Durable Background Job Engine:** Features a local SQLite job repository (`~/.config/molab/jobs.db`) with state machines, exit code traps, live log tailing, and automatic artifact discovery.
-- **First-Class AI Agent Interoperability:** Implements an official **MCP Server** (`molab mcp` with 19 typed tools) and a typed Python SDK, empowering AI agents in Claude Desktop, Cursor, and Antigravity to operate cloud GPUs autonomously.
+| What Old Notebooks Break | How MoLab CLI Solves It |
+| :--- | :--- |
+| **30-minute idle timeout kills long renders/training** | `molab permanent <id>` arms a dual-loop anti-idle keepalive + **100% on-MoLab Vault persistence** inside `/marimo/notebook.py`. |
+| **Terminal PTY crashes over 4,096 bytes on uploads** | Native **HTTP/2 multipart streaming** (`molab push` / `pull` / `sync`) with SHA-256 delta manifests moves gigabytes cleanly. |
+| **Hard to operate headless from scripts or AI agents** | **60 rich CLI commands**, interactive **FastAPI Web Dashboard**, typed **`MoLabSDK`**, and a **48-tool MCP Server**. |
+| **No real proof of cloud GPU production power** | Full **Blender 5.0 OPTIX** 1080p film pipelines, **Natron 2.5 (580 OFX nodes)** VFX compositing, **vLLM 27B+** model hosting, and multi-pod DAG queues. |
 
 ---
 
-## 🎯 Best Use Cases & Workloads
+## 🎬 Built With MoLab CLI — 96GB Blackwell Studio
 
-### 1. 🤖 Large AI Model Deployment & OpenAI API Gateway
-Deploy heavyweight open-source models (such as `gemma-3-27b-it` or `Qwen-2.5-72B-Instruct`) inside a Blackwell 96GB pod. Expose OpenAI-compatible endpoints directly to `http://localhost:8000/v1` via `molab forward` for local tools like Open WebUI, SillyTavern, or Cursor.
+> **Every 3D model, procedural material, physics animation, and 1080p film below was built and rendered remotely inside a headless MoLab RTX PRO 6000 Blackwell container controlled through this CLI — zero local GPU required.**  
+> 📂 Browse full reproducible scene code & render scripts in [`examples/3d_studio/`](examples/3d_studio/README.md).
 
-### 2. 🎬 4K Neural Video Enhancement & Media Remastering
-Stream multi-gigabyte raw mobile videos straight from device storage to the pod, run PyTorch-accelerated neural upscaling, color grading, and HEVC 60fps encoding, and stream the rendered results directly back without wearing local flash memory.
+### 1. *VIKTOR HS-070* — 15-Second Full HD Animated Short Film (`1920x1080` · 24 fps)
 
-### 3. 🎙️ High-Speed Speech Recognition & Transcription
-Transcribe hours of audio and video in seconds using OpenAI Whisper Large-v3 with batch GPU acceleration via pre-configured workload templates (`molab workload run whisper-transcribe`).
+A 4-shot studio narrative (`360 frames`, `48` Cycles OPTIX samples + OpenImageDenoise + physical 3D motion blur + Blender 5.0 `Fog Glow` & lens dispersion + synthesized `48 kHz` stereo SFX):
 
-### 4. 🔄 Large Dataset Preparation & Delta Code Sync
-Keep local development folders in sync with remote pod environments using SHA-256 manifest delta synchronization (`molab sync`). Only modified or missing files are transferred.
+<table>
+  <tr>
+    <td width="46%" align="center">
+      <img src="assets/showcase/viktor_film_reel.gif" alt="VIKTOR HS-070 15s Animated Film Highlights" width="100%" />
+      <br /><sub><b>Live Film Montage</b> &mdash; Ignition &rarr; Breach &rarr; 4-Beat Gallop &rarr; Brake Skid</sub>
+    </td>
+    <td width="54%">
+      <img src="assets/showcase/viktor_film_storyboard.jpg" alt="VIKTOR HS-070 1080p 4-Shot Storyboard" width="100%" />
+      <br /><sub><b>Production Stills (1920&times;1080)</b> &mdash; Shots 1&ndash;4 across wet runway puddles &amp; dawn shafts</sub>
+    </td>
+  </tr>
+</table>
 
-### 5. 🧠 Autonomous Agent Infrastructure & MCP Server
-Provide AI agents in Cursor, Claude Desktop, and Antigravity with native capabilities to inspect hardware telemetry, launch jobs, and retrieve output artifacts via `molab mcp`.
+<details>
+<summary><b>🔍 Technical Breakdown &mdash; Inverse Kinematics, Wet Asphalt Shaders & Render Benchmarks</b></summary>
+
+- **Zero-Foot-Sliding Equine IK ([`horse_ik_gait.py`](examples/3d_studio/viktor_hs070_film/horse_ik_gait.py)):** Analytical 2-link sagittal Law-of-Cosines IK solver with world-locked touchdown anchors transitioning from a **2-beat diagonal trot** through parting steel blast doors into a **4-beat transverse gallop** and a planted **hydraulic braking slide**.
+- **Environment & Shaders ([`film_environment.py`](examples/3d_studio/viktor_hs070_film/film_environment.py)):** Procedural mirrored rain-puddle basalt tarmac, sloped Jersey crash barriers, illuminated floodlight gantries, volumetric fog box, and pre-dawn horizon gradient.
+- **Synced Audio & FX ([`film_audio.py`](examples/3d_studio/viktor_hs070_film/film_audio.py)):** `76` world-coordinate hoof touchdown spark bursts synchronized millisecond-for-millisecond with a `48 kHz` stereo sound design track.
+- **Blackwell OPTIX Throughput:** Rendered `360` Full HD frames at `~6.3 s/frame` (`build_s=1.77s`).
+
+</details>
+
+---
+
+### 2. *VIKTOR HS-070* — Rigged Quadruped Hard-Surface CAD Robot
+
+<table>
+  <tr>
+    <td width="42%" align="center">
+      <img src="assets/showcase/viktor_turntable.gif" alt="VIKTOR HS-070 Studio Turntable" width="100%" />
+      <br /><sub><b>120-Frame Articulated Turntable</b> &mdash; Cycles OPTIX (`~3.1s/f`)</sub>
+    </td>
+    <td width="58%">
+      <img src="assets/showcase/viktor_cad_studio.jpg" alt="VIKTOR HS-070 Studio CAD Detail Renders" width="100%" />
+      <br /><sub><b>128-Sample Production Sheet</b> &mdash; Clean UV Decals, Braided Cables, Rotary Encoders &amp; Hex Bolts</sub>
+    </td>
+  </tr>
+</table>
+
+<details>
+<summary><b>🔧 Inspect Asset Modules (`examples/3d_studio/viktor_hs070/`)</b></summary>
+
+- Built procedurally from modular Blender 5.0 scripts: [`horse_chassis_and_drums.py`](examples/3d_studio/viktor_hs070/horse_chassis_and_drums.py), [`horse_neck_and_head.py`](examples/3d_studio/viktor_hs070/horse_neck_and_head.py), [`horse_legs_and_tail.py`](examples/3d_studio/viktor_hs070/horse_legs_and_tail.py), and [`horse_materials.py`](examples/3d_studio/viktor_hs070/horse_materials.py) (NumPy procedural crisp vector glyphs for `VIKTOR HS-070` decals).
+- Outputs packed `.blend`, `.glb` (draco-clean hierarchy), 9 camera angles (`Front`, `Left`, `Right`, `Back`, `3/4`, and `Macro` closeups), plus 120-frame turntable MP4.
+
+</details>
+
+---
+
+### 3. Precision CNC Mechanism & Torsion Spring Assembly + Stylized 3D Character
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="assets/showcase/mechanism_reel.gif" alt="Precision CNC Robotic Mechanism Kinetic Render" width="100%" />
+      <br /><sub><b>Precision Spring &amp; Link Kinematics</b> &mdash; Dynamic Motion Preview</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="assets/showcase/shakyamuni_studio.jpg" alt="Stylized Hoodie Shakyamuni 3D Character Render" width="100%" />
+      <br /><sub><b>Hunyuan3D-2 + Procedural PBR Character</b> &mdash; Sculpted &amp; Shaded on 96GB Blackwell</sub>
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center">
+      <img src="assets/showcase/mechanism_studio.jpg" alt="CNC Mechanism Studio Macro Sheet" width="100%" />
+      <br /><sub><b>Machined Brushed Steel CAD Suite</b> &mdash; Orthographic Front, 3/4 Perspective, and Sub-Millimeter Helical Spring Macro (<a href="examples/3d_studio/cnc_mechanism/"><code>cnc_mechanism/</code></a> &bull; <a href="examples/3d_studio/shakyamuni_character/"><code>shakyamuni_character/</code></a>)</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
+## 🖥️ See It In Action — TUI & Web Control Center
+
+<table>
+  <tr>
+    <td width="46%" align="center">
+      <img src="assets/screenshots/cli_showcase.png" alt="MoLab CLI Rich OLED Terminal Interface" width="100%" />
+      <br /><sub><b>Terminal Control Center &amp; Live GPU Inventory</b> (<code>molab</code> / <code>molab ps</code> / <code>molab gpu</code>)</sub>
+    </td>
+    <td width="54%" align="center">
+      <img src="assets/screenshots/web_dashboard.png" alt="MoLab Local FastAPI Web Control Center" width="100%" />
+      <br /><sub><b>Browser Dashboard</b> (<code>molab web</code> &mdash; Live VRAM Allocation, 1-Click Permanence, Vault &amp; Gallery)</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
+## 🚀 Quick Start
+
+### 1. Install Globally (`molab` & `molabctl`)
+
+```bash
+git clone https://github.com/The-habib/molab-cli.git
+cd molab-cli
+pip install -e .
+```
+
+### 2. Authenticate & Run Diagnostics
+
+```bash
+molab login                  # Guided authentication wizard (or pass --client "<cookie>")
+molab doctor                 # Verify auth session, API endpoints, and SQLite state
+molab capabilities --json    # Inspect platform, GPU SKUs, and runtime capabilities
+```
+
+### 3. Pick a Workflow (Interactive Guides)
+
+<details open>
+<summary><b>🎬 Workflow A: Run Headless Blender 5.0 OPTIX / Natron 2.5 VFX on Blackwell 96GB</b></summary>
+
+```bash
+# Find an idle GPU pod or launch a fresh 96GB Blackwell instance
+molab free
+molab create --blackwell --title "Blackwell-Render-Farm"
+
+# Stream scripts via HTTP/2 (zero PTY 4KB bottlenecks) & render detached
+molab sync ./examples/3d_studio/viktor_hs070_film /workspace/film
+molab job submit <pod_id> "/workspace/blender/blender -b -P /workspace/film/build_horse_film.py" --name "viktor-1080p"
+
+# Tail progress & download completed renders back home
+molab job logs <job_id> --tail 40
+molab pull <pod_id> /workspace/film/out/viktor_hs070_film_15s_1080p.mp4 ./
+```
+
+</details>
+
+<details>
+<summary><b>🤖 Workflow B: Deploy Uncompressed 27B+ LLMs & Bridge to localhost:8000</b></summary>
+
+```bash
+# Deploy a tuned Blackwell inference server and bridge it locally for Cursor / Open WebUI
+molab deploy <pod_id> --model google/gemma-3-27b-it
+molab forward <pod_id> --port 8000
+
+# Profile Prefix Cache Hit & latency, or share an encrypted public URL
+molab perf <pod_id>
+molab share <pod_id> --port 8000
+```
+
+</details>
+
+<details>
+<summary><b>⚡ Workflow C: Autonomous Multi-Pod DAG Batch Pipelines</b></summary>
+
+```bash
+# Validate, schedule across idle pods, and monitor DAG dependencies in SQLite
+molab batch validate examples/pipeline_manifest.json
+molab batch submit examples/pipeline_manifest.json --max-parallel 2
+molab batch run examples/pipeline_manifest.json --poll 2.0
+molab batch status <batch_id> --json
+```
+
+</details>
+
+<details>
+<summary><b>🛡️ Workflow D: 1-Click Infinite Pod Permanence & Cloud Vault</b></summary>
+
+```bash
+# Defeat 30-min idle timeouts & container resets with zero third-party S3 buckets
+molab permanent <pod_id>          # Arms keepalive daemon + in-pod guard + vault auto-pack
+
+# Manual Vault / Snapshot / 10Gbps Storage controls
+molab vault pack <pod_id>         # Stores workspace tarball inside MoLab cloud notebook state
+molab vault unpack <pod_id>       # Restores workspace in seconds after any pod reset
+molab snapshot create <pod_id> --name "pre-finetune"
+molab storage hf-pull <pod_id> meta-llama/Llama-3-8b --dest /workspace/llama3
+```
+
+</details>
 
 ---
 
 ## 🏛️ System Architecture
 
-```
-+-------------------------------------------------------------------------------+
-| Client Environment (Termux / Linux / macOS)                                   |
-|                                                                               |
-|   ~/.config/molab/config.json  <-- Clerk Authentication Session               |
-|   ~/.config/molab/jobs.db      <-- Local SQLite Job & Batch Repository        |
-|                                                                               |
-|   Subsystems:                                                                 |
-|   ├── capabilities.py  : Capabilities detection & diagnostic Doctor checks    |
-|   ├── execution.py     : Structured execution, exit code traps, nohup launcher|
-|   ├── jobs.py          : Persistent SQLite job engine & artifact manifests    |
-|   ├── scheduler.py     : Multi-pod resource matcher, DAG solver & orchestrator|
-|   ├── notifications.py : Isolated HTTPS/Discord webhooks with secret redaction|
-|   ├── mcp.py           : Model Context Protocol (MCP) JSON-RPC 2.0 Server     |
-|   ├── transfer.py      : Native HTTP streaming, SHA-256 manifests & sync     |
-|   ├── backend.py       : Native Marimo REST & WebSocket client (export, eval, files)|
-|   ├── workloads.py     : Pluggable AI workload templates & parameter schemas  |
-|   ├── services.py      : Model server lifecycle & application health checks   |
-|   ├── gallery.py       : MoLab Gallery client (111+ curated AI recipes)       |
-|   ├── vault.py         : 100% on-MoLab In-Notebook Vault persistence          |
-|   ├── keepalive.py     : Dual-loop anti-idle supervisor daemon                |
-|   ├── web.py           : Local Web Control Center dashboard (FastAPI / SPA)   |
-|   ├── tui.py           : Zero-typing interactive Terminal Control Center      |
-|   └── sdk.py           : High-level typed Python SDK for automated scripts    |
-+-------------------------------------------------------------------------------+
-         │                                                      │
-         │ [HTTPS REST Gateway]                                 │ [WebSocket Gateway]
-         │ https://<sb-id>.sb.molab.run                         │ wss://<sb-id>.sb.molab.run/terminal/ws
-         │                                                      │
-         v                                                      v
-+-------------------------------------------------------------------------------+
-| Remote Kubernetes Sandbox Pod (Ubuntu 24.04 LTS, root)                        |
-|                                                                               |
-|   Port 8080: Marimo Server (PID 1)                                            |
-|     ├── /api/files/create   : Streaming multipart/form-data upload             |
-|     ├── /api/files/download : Binary streaming file download                  |
-|     ├── /api/status         : Kernel health & version metadata                |
-|     └── /terminal/ws        : Interactive PTY root bash shell                 |
-|                                                                               |
-|   Port 8000: User Model Server (vLLM / SGLang / llama.cpp)                    |
-|     └── /v1/chat/completions (OpenAI-compatible REST API)                     |
-|                                                                               |
-|   Hardware Specifications:                                                    |
-|     NVIDIA RTX PRO 6000 Blackwell Server Edition (94.97 GB GDDR7, sm_120)     |
-|     188 Streaming Multiprocessors | 160 GiB Host RAM | 20 vCPUs               |
-+-------------------------------------------------------------------------------+
-```
+```mermaid
+flowchart LR
+    subgraph Client["Local Client · Termux / Windows / Linux / macOS"]
+        CLI["molab / molabctl CLI & Rich TUI<br/>(60 Commands)"]
+        WEB["FastAPI Web Dashboard<br/>(molab web :8080)"]
+        MCP["MCP JSON-RPC 2.0 Server<br/>(48 Typed Tools)"]
+        SDK["MoLabSDK + SQLite WAL<br/>(jobs.db, DAG Batch, Snapshots)"]
+        CLI & WEB & MCP --> SDK
+    end
 
----
+    subgraph Pod["Remote CoreWeave Pod · NVIDIA RTX PRO 6000 Blackwell (94.97 GB VRAM)"]
+        MARIMO["Marimo Gateway :8080<br/>/api/files/create & download<br/>/terminal/ws (PTY)"]
+        WORK["/workspace Compute Runtime<br/>Blender 5 OPTIX · Natron 2.5 OFX<br/>CUDA 13.x · PyTorch · FFmpeg"]
+        VLLM["Model Gateway :8000<br/>vLLM / SGLang<br/>/v1/chat/completions"]
+        VAULT[("On-MoLab Notebook Vault<br/>Zero Local Storage")]
+        MARIMO --> WORK
+        MARIMO --> VLLM
+        WORK --> VAULT
+    end
 
-## 🛠️ Installation & Setup
-
-### 1. Installation
-Clone and install `molab-cli` in editable mode:
-
-```bash
-# Clone the repository
-git clone https://github.com/The-habib/molab-cli.git ~/molab-cli
-cd ~/molab-cli
-
-# Install package globally
-pip install -e .
-```
-
-Both `molab` and `molabctl` are now globally accessible.
-
-### 2. Authentication
-Authenticate your MoLab account with your Clerk master session:
-
-```bash
-# Interactive guided onboarding wizard:
-molab login
-
-# Or pass your __client cookie directly:
-molab login --client "<__client cookie string>"
-```
-
-Verify your setup with the diagnostic doctor:
-
-```bash
-molab doctor
-```
-
----
-
-## 🚀 Quick Start (Interactive TUI)
-
-Run `molab` without arguments to launch the **Zero-Typing Interactive Control Center**:
-
-```bash
-molab
-```
-
-```
-╭──────────────────────────────────────────────────────────────────────────────╮
-│                                                                              │
-│   ███╗   ███╗ ██████╗ ██╗      █████╗ ██████╗                                │
-│   ████╗ ████║██╔═══██╗██║     ██╔══██╗██╔══██╗                               │
-│   ██╔████╔██║██║   ██║██║     ███████║██████╔╝                               │
-│   ██║╚██╔╝██║██║   ██║██║     ██╔══██║██╔══██╗                               │
-│   ██║ ╚═╝ ██║╚██████╔╝███████╗██║  ██║██████╔╝                               │
-│   ╚═╝     ╚═╝ ╚═════╝ ╚══════╝╚═╝  ╚═╝╚═════╝                                │
-│                                                                              │
-│     ⚡ Cloud Notebooks & NVIDIA Blackwell Server Hub  •  v2.1.0              │
-╰──────────────────────────────────────────────────────────────────────────────╯
-╭──────────────────────────────────────────────────────────────────────────────╮
-│ ● user@example.com      ⚡ 1 Pod Running (Blackwell 96GB)  NVIDIA RTX PRO 6000│
-╰──────────────────────────────────────────────────────────────────────────────╯
-
-? Select an action:
-  ❯ 📋 Browse & Manage Notebooks
-    🚀 1-Click Launch Blackwell Pod
-    🔍 Find Idle / Free GPU Pod
-    💻 Open Cloud Root Terminal (Shell)
-    🤖 AI Model Studio (Gemma 3 27B)
-    ⚡ Real-time GPU Telemetry
-    📂 Cloud File Transfer (Push / Pull)
-    📦 Python Package Manager
-    🔑 Account & Authentication
-    ❓ Quick Guide & Documentation
-    🚪 Exit
+    SDK -- "HTTPS REST & HTTP/2 Streaming" --> MARIMO
+    SDK -- "WebSocket PTY & Port Forward" --> VLLM
 ```
 
 ---
 
 ## 📖 Command Line Reference
 
-Every inspection command supports `-j, --json` for programmatic integration:
+`molab-cli` exposes **60 top-level commands** (`111` total subcommands) across 6 modular command packages (every query command accepts `--json` for CI and agent pipelines):
 
-### 1. System Diagnostics & Capabilities
+<details>
+<summary><b>1️⃣ Pod Lifecycle, AI Generation & Telemetry (15 Commands)</b></summary>
+
+| Command | Description |
+| :--- | :--- |
+| `molab free` | Audit active pods and pinpoint free **Blackwell 96GB** GPUs safely without interrupting jobs |
+| `molab list` / `ps` | List cloud notebooks or running container sandboxes |
+| `molab create --blackwell` | 1-click launch a new **NVIDIA RTX PRO 6000 Blackwell** pod (`--prompt` / `--url` supported) |
+| `molab generate / import` | Generate reactive notebooks from natural language or import GitHub, Gist & Colab URLs |
+| `molab compute <id>` | Hot-swap compute SKU (`Blackwell` / CPU) on an existing notebook |
+| `molab inspect <id>` | Detailed hardware, sandbox ID, and session metadata |
+| `molab gpu <id>` | Live `nvidia-smi` telemetry, GDDR7 VRAM allocation, driver & CUDA specs |
+| `molab usage <id>` | Host cgroup memory, server RAM, kernel RAM, and GPU breakdown |
+| `molab env <id>` | Inspect remote OS, Python, Node, `uv`, and package runtime |
+| `molab stop / delete / clone / rename` | Container shutdown and notebook lifecycle operations |
+
+</details>
+
+<details>
+<summary><b>2️⃣ High-Speed Streaming, Direct Kernel Eval & Sync (9 Commands)</b></summary>
+
+| Command | Description |
+| :--- | :--- |
+| `molab push / pull` | Native HTTP/2 streaming file & folder transfers (`-r`) bypassing PTY 4KB limits |
+| `molab sync` | SHA-256 delta synchronization (transfers modified files only; `--dry-run`) |
+| `molab exec / shell` | Non-interactive execution (`exec`) or full root interactive PTY (`shell`) |
+| `molab kernel` | Direct `eval`, `status`, `restart`, and `interrupt` inside remote Marimo kernel |
+| `molab file` | Native remote `ls`, `cat`, `info`, `cp`, `mv`, `rm`, `search` |
+| `molab export / cat / download` | Export notebooks to HTML, Markdown, `.ipynb`, Python script, or PDF |
+| `molab pkg / install` | Manage remote pod Python packages via native `uv` / Marimo backend |
+
+</details>
+
+<details>
+<summary><b>3️⃣ Permanence Vault, Snapshots, Keepalive & Cloud Storage (5 Command Groups)</b></summary>
+
 ```bash
-molab doctor                            # Run comprehensive diagnostic health check
-molab doctor --json                     # Output diagnostic results as JSON
-molab capabilities                      # Discover confirmed platform & compute facts
-molab capabilities --json               # Machine-readable capabilities inventory
+molab permanent <id>                      # 1-click infinite uptime + in-pod guard + vault auto-pack
+molab keepalive start <id> --auto-restore # Dual-loop supervisor defeating 30m idle reaper
+molab vault pack|unpack|inspect <id>      # Zero-cost persistence inside notebook cloud state
+molab snapshot create|restore|list <id>   # Local compressed SHA-256 workspace checkpoints
+molab storage rclone-backup|hf-pull|git-clone <id>
 ```
 
-### 2. Smart Discovery & Pod Management
-```bash
-molab free                              # Audit running pods & identify idle Blackwell GPU
-molab free --json                       # Machine-readable workload audit
-molab list                              # List all cloud notebooks
-molab list --json                       # JSON array of notebooks
-molab ps                                # List active CoreWeave sandbox pods
-molab create --title "Inference-Pod"   # 1-click launch 96GB Blackwell sandbox
-molab compute <id> --blackwell          # Attach NVIDIA Blackwell GPU
-molab inspect <id> --json               # Detailed pod hardware metadata
-molab stop <id>                         # Stop pod to conserve compute credits
-```
+</details>
 
-### 3. High-Speed File Transfer & Directory Sync
-```bash
-# Upload a file via native Marimo HTTP multipart streaming:
-molab push <id> ./video.mp4 /workspace/input.mp4
+<details>
+<summary><b>4️⃣ Batch DAG Queues, Workloads, Gallery, AI Serving & Agents</b></summary>
 
-# Upload a whole directory recursively:
-molab push <id> ./project /workspace/project -r
+- **Jobs & DAG Orchestration:** `molab job` (`submit`/`status`/`logs`/`cancel`/`artifacts`), `molab batch` (`validate`/`submit`/`run`/`status`/`logs`), `molab workload`, `molab notify`
+- **AI Gateway & Telemetry:** `molab deploy`, `molab serve`, `molab forward`, `molab share` / `public`, `molab chat`, `molab stats` / `analytics`, `molab perf`, `molab keys`, `molab bridge`
+- **Gallery & Introspection:** `molab gallery` (`110+` community templates), `molab thumbnail`, `molab connections`
+- **Visual & Agent Entrypoints:** `molab ui`, `molab web` / `dashboard`, `molab mcp`, `molab credentials` / `creds`, `molab login`, `molab doctor`, `molab capabilities`
 
-# Download a processed output:
-molab pull <id> /workspace/enhanced.mp4 ./enhanced.mp4
-
-# Delta synchronize directory with SHA-256 manifests (transfers modified files only):
-molab sync <id> ./src /workspace/src
-molab sync <id> ./src /workspace/src --dry-run --json
-```
-
-### 4. Universal Background Jobs & Artifacts
-```bash
-# Submit detached background job tracked in local SQLite:
-molab job submit <id> "python3 train.py --epochs 10" --name "lora-run-1" --json
-
-# List active and historic jobs:
-molab job list --json
-
-# Check refreshed status (synchronizes process state, captures exit codes):
-molab job status <job_id> --json
-
-# View live trailing execution logs:
-molab job logs <job_id> --tail 50
-
-# Cancel a running background job:
-molab job cancel <job_id>
-
-# Download output artifacts produced by the job:
-molab job artifacts <job_id> --download ./results
-```
-
-### 5. Autonomous Multi-Pod Batch Pipelines (v2.2)
-```bash
-# Validate manifest schema and DAG dependencies:
-molab batch validate examples/pipeline_manifest.json
-
-# Submit batch to SQLite queue:
-molab batch submit examples/pipeline_manifest.json --max-parallel 2
-
-# Execute pipeline with autonomous pod matching & live progress:
-molab batch run examples/pipeline_manifest.json --poll 2.0
-
-# Inspect batch status & task breakdown:
-molab batch status <batch_id> --json
-
-# View live execution logs for a task:
-molab batch logs <batch_id> --task gpu_verify
-
-# Test isolated webhook notifications:
-molab notify test --url https://discord.com/api/webhooks/...
-```
-
-### 6. AI Model Studio & Localhost Bridge
-```bash
-# Check application-level health of model server on pod:
-molab serve status <id> --port 8000 --json
-
-# Bridge cloud model server to localhost:8000 for Open WebUI / SillyTavern:
-molab forward <id> --port 8000
-
-# Interactive terminal chat with deployed 27B unrestricted model:
-molab chat <id>
-```
-
-### 7. Native Marimo Backend, Kernel Eval & Server-Side Files
-Direct REST and WebSocket integration with the remote Marimo server (port 8080):
-```bash
-# Real-time host memory telemetry, server RAM, kernel RAM, and GPU breakdown:
-molab usage <id>
-molab usage <id> --json
-
-# Native notebook export without local dependencies (HTML, Markdown, IPYNB, Script, PDF):
-molab export html <id> -o notebook.html
-molab export md <id> -o notebook.md
-molab export ipynb <id> -o notebook.ipynb
-molab export script <id> -o notebook.py
-molab export pdf <id> -o notebook.pdf
-
-# Native server-side file management:
-molab file ls <id> /workspace --json
-molab file cat <id> /workspace/script.py
-molab file info <id> /workspace/model.pt
-molab file cp <id> /workspace/model.pt /workspace/model_backup.pt
-molab file mv <id> /workspace/old.txt /workspace/new.txt
-molab file rm <id> /workspace/temp.log
-molab file search <id> "checkpoint" --path /workspace
-
-# Direct kernel evaluation & management (bypasses terminal PTY):
-molab kernel status <id>
-molab kernel eval <id> "import torch; print(torch.cuda.get_device_name(0))"
-molab kernel restart <id>
-molab kernel interrupt <id>
-
-# Native package management:
-molab pkg list <id> --json
-molab pkg add <id> flash-attn --upgrade
-```
-
-### 8. Anti-Idle Keepalive & Session Renewal (v2.3)
-Keep ephemeral CoreWeave pods alive indefinitely by defeating the 30-minute idle reaper:
-```bash
-# Start background heartbeat daemon with auto-restoration enabled:
-molab keepalive start <id> --interval 120 --auto-restore
-
-# Inspect daemon health, heartbeat counter, and remaining session TTL:
-molab keepalive status <id>
-molab keepalive logs <id> --lines 50
-
-# List all tracked keepalive daemons:
-molab keepalive list
-
-# Cleanly stop keepalive daemon:
-molab keepalive stop <id>
-```
-
-### 9. Workspace Snapshots & Checkpoint Auto-Persistence (v2.3)
-Preserve pod files across unexpected reboots, timeouts, or cluster maintenance:
-```bash
-# Capture compressed workspace snapshot and stream to ~/.config/molab/snapshots/:
-molab snapshot create <id> --name "Checkpoint before fine-tune"
-
-# List saved snapshots with SHA-256 manifests and file counts:
-molab snapshot list <id>
-
-# Restore latest snapshot (or specific ID) into pod /workspace in seconds:
-molab snapshot restore <id>
-molab snapshot restore <id> --snapshot-id snap_xxx
-
-# Delete local archive when no longer needed:
-molab snapshot delete snap_xxx
-```
-
-### 10. Multi-Gigabit Cloud Storage Bridge (v2.3)
-Leverage pod-installed utilities (`rclone`, `huggingface-cli`, `git`) for multi-gigabit transfers without touching local phone flash:
-```bash
-# Configure pod with local rclone credentials:
-molab storage rclone-config <id>
-
-# Sync /workspace directly to cloud storage (S3/R2/B2/GCS) at 10Gbps+:
-molab storage rclone-backup <id> r2:my-bucket/weights
-
-# Restore /workspace directly from cloud storage:
-molab storage rclone-restore <id> r2:my-bucket/weights
-
-# Download model weights or datasets directly from Hugging Face Hub:
-molab storage hf-pull <id> meta-llama/Llama-3-8b --dest /workspace/llama3
-
-# Push trained model weights from pod to Hugging Face Hub:
-molab storage hf-push <id> /workspace/finetune my-org/my-finetuned-model
-
-# Clone git repository directly onto pod:
-molab storage git-clone <id> https://github.com/vllm-project/vllm.git
-```
-
-### 11. 1-Click Infinite Pod Permanence (v2.3)
-Transform any Blackwell GPU pod into an infinite, permanently online machine that defeats both the 30-minute idle reaper and container resets:
-```bash
-# One command does everything: locks Android wake-lock, deploys in-pod self-sustaining guard,
-# packs workspace into MoLab cloud vault, and launches autonomous supervisor daemon:
-molab permanent <id>
-
-# Auto-discover first free Blackwell pod and make permanent:
-molab permanent
-```
-
-### 12. 100% On-MoLab Storage Vault (v2.3)
-Permanent workspace persistence stored directly inside `/marimo/notebook.py` metadata in MoLab's cloud database. **Zero phone storage and zero third-party cloud accounts required.**
-```bash
-# Pack /workspace directly into notebook cell on MoLab:
-molab vault pack <id>
-
-# Inspect active vault metadata and size:
-molab vault inspect <id>
-
-# Manually restore / unpack vault into /workspace:
-molab vault unpack <id>
-```
-
-### 13. MoLab Community Gallery & AI Templates (v2.3)
-Browse and download 111+ curated community recipes directly from `https://molab.run/gallery`:
-```bash
-# List community templates:
-molab gallery list --limit 20
-
-# Search for specialized workflows:
-molab gallery search "diffusion"
-
-# View recipe info and GitHub source:
-molab gallery info "chat-with-pdf"
-
-# Download runnable code:
-molab gallery download "chat-with-pdf" ./chat.py
-```
-
-### 14. Remote Diagnostics & Visual Previews (v2.3)
-Audit container runtime specs and generate dynamic Open Graph SVG thumbnails:
-```bash
-# Query gVisor kernel, Python 3.13, Node v22, uv, and dependencies:
-molab env <id>
-
-# Generate and download visual Open Graph preview:
-molab thumbnail <id> -o preview.svg
-
-# Audit active WebSocket connections:
-molab connections <id>
-```
-
-### 15. Modern Web Control Center & Visual TUI (v2.3.1)
-Launch the browser-based Web Control Center or full-screen interactive Terminal TUI:
-```bash
-# 1. Launch browser-based Web Control Center (FastAPI single-page dashboard):
-molab web
-# Or on custom port:
-molab web --port 9000 --no-browser
-
-# 2. Launch full-screen interactive Terminal Control Center (zero typing needed):
-molab ui
-# Or simply run without arguments:
-molab
-```
+</details>
 
 ---
 
-## 🤖 Model Context Protocol (MCP) Integration
+## 🤖 Model Context Protocol (MCP)
 
-`molab-cli` includes a built-in JSON-RPC 2.0 Model Context Protocol (MCP) server. To connect **Claude Desktop**, **Cursor**, or **Antigravity**, add this configuration to your client's settings:
+Expose **48 typed GPU, transfer, job, vault, and batch tools** directly to **Claude Desktop**, **Cursor**, or **Antigravity**:
 
 ```json
 {
@@ -460,153 +331,95 @@ molab
 }
 ```
 
-### Exposed MCP Tools (48 Typed Tools):
-- **`molab_doctor`**: Diagnose environment health and connectivity.
-- **`molab_capabilities`**: Discover supported hardware, storage, and runtimes.
-- **`molab_list_pods`**: List all notebooks and active sandboxes.
-- **`molab_get_free_pod`**: Discover idle 96GB Blackwell GPU pods without interrupting jobs.
-- **`molab_gpu_telemetry`**: Query real-time Blackwell VRAM, temperature, and CUDA specs.
-- **`molab_execute`**: Run structured commands with working directory and exit code trapping.
-- **`molab_push_file`**: Upload files or folders via native HTTP/2 streaming.
-- **`molab_pull_file`**: Download files or folders via native HTTP/2 streaming.
-- **`molab_sync_directory`**: Delta synchronize directory with SHA-256 manifests.
-- **`molab_job_submit`**: Submit detached jobs with persistent SQLite tracking.
-- **`molab_job_status`**: Poll job status, exit codes, and runtime.
-- **`molab_job_logs`**: Retrieve trailing execution logs.
-- **`molab_job_cancel`**: Cancel running jobs.
-- **`molab_service_status`**: Verify application health of model endpoints.
-- **`molab_run_workload`**: Launch pre-configured workload templates.
-- **`molab_batch_validate`**: Validate batch pipeline JSON manifests.
-- **`molab_batch_submit`**: Submit multi-task pipeline for execution.
-- **`molab_batch_status`**: Inspect batch progress and task status.
-- **`molab_batch_cancel`**: Cancel running batch pipeline.
-- **`molab_usage`**: Real-time cgroup host RAM, server RAM, kernel RAM, and GPU breakdown.
-- **`molab_export_notebook`**: Export reactive notebook to HTML, Markdown, IPYNB, Script, or PDF.
-- **`molab_kernel_eval`**: Execute Python code directly in remote Marimo kernel without PTY buffer.
-- **`molab_kernel_status`**: Query remote Python kernel state (idle vs running).
-- **`molab_kernel_restart`**: Soft-restart remote kernel without restarting pod container.
-- **`molab_kernel_interrupt`**: Interrupt active execution in remote kernel.
-- **`molab_file_list`**: List files and directories via native HTTP JSON endpoint.
-- **`molab_file_details`**: Fetch metadata, mime type, and readable text contents.
-- **`molab_file_search`**: Fast server-side recursive file and directory search.
-- **`molab_pkg_list`**: List installed Python packages via native Marimo package manager.
-- **`molab_snapshot_create`**: Save compressed workspace snapshot to local storage.
-- **`molab_snapshot_restore`**: Restore snapshot archive into pod `/workspace`.
-- **`molab_snapshot_list`**: List saved workspace snapshots and SHA-256 metadata.
-- **`molab_keepalive_start`**: Start background anti-idle daemon with auto-restore.
-- **`molab_keepalive_stop`**: Stop running anti-idle keepalive daemon.
-- **`molab_keepalive_status`**: Inspect keepalive daemon status and remaining session TTL.
-- **`molab_make_permanent`**: Transform pod into infinite 24/7 machine with wake-lock & vault.
-- **`molab_vault_pack`**: Pack workspace files directly into in-notebook vault (100% on MoLab).
-- **`molab_vault_unpack`**: Extract stored files from in-notebook vault into `/workspace`.
-- **`molab_vault_inspect`**: Inspect active vault status and byte size on MoLab.
-- **`molab_storage_backup`**: Sync pod directory directly to S3/R2/B2/GCS via rclone.
-- **`molab_storage_restore`**: Restore pod directory directly from cloud via rclone.
-- **`molab_storage_hf_pull`**: Download model/dataset directly from Hugging Face Hub to pod.
-- **`molab_remote_environment`**: Query remote pod environment specifications (OS, gVisor, Python, Node, uv, dependencies).
-- **`molab_get_thumbnail`**: Generate visual Open Graph SVG thumbnail of the remote notebook.
-- **`molab_get_connections`**: Audit active WebSocket client connections to the remote Marimo server.
-- **`molab_gallery_list`**: List curated community notebook templates in MoLab Gallery.
-- **`molab_gallery_search`**: Search MoLab gallery templates by keyword or tag.
-- **`molab_gallery_info`**: Fetch metadata, description, and source repository links for a gallery recipe.
+<details>
+<summary><b>📋 Full List of All 48 MCP Tools (`src/molab_cli/mcp.py`)</b></summary>
+
+| Domain | Exposed MCP Tools |
+| :--- | :--- |
+| **Diagnostics & Discovery** | `molab_doctor`, `molab_capabilities`, `molab_list_pods`, `molab_get_free_pod`, `molab_gpu_telemetry`, `molab_usage`, `molab_remote_environment`, `molab_get_connections`, `molab_get_thumbnail`, `molab_service_status` |
+| **Execution & Kernel** | `molab_execute`, `molab_kernel_eval`, `molab_kernel_status`, `molab_kernel_restart`, `molab_kernel_interrupt`, `molab_pkg_list`, `molab_run_workload`, `molab_export_notebook` |
+| **Files & Cloud Storage** | `molab_push_file`, `molab_pull_file`, `molab_sync_directory`, `molab_file_list`, `molab_file_details`, `molab_file_search`, `molab_storage_backup`, `molab_storage_restore`, `molab_storage_hf_pull` |
+| **Jobs & Batch DAGs** | `molab_job_submit`, `molab_job_status`, `molab_job_logs`, `molab_job_cancel`, `molab_batch_validate`, `molab_batch_submit`, `molab_batch_status`, `molab_batch_cancel` |
+| **Permanence & Snapshots** | `molab_make_permanent`, `molab_keepalive_start`, `molab_keepalive_stop`, `molab_keepalive_status`, `molab_vault_pack`, `molab_vault_unpack`, `molab_vault_inspect`, `molab_snapshot_create`, `molab_snapshot_restore`, `molab_snapshot_list` |
+| **Community Gallery** | `molab_gallery_list`, `molab_gallery_search`, `molab_gallery_info` |
+
+</details>
 
 ---
 
-## 🐍 High-Level Python SDK
-
-Automate MoLab directly within Python scripts using the typed SDK:
+## 🐍 Typed Python SDK
 
 ```python
 from molab_cli.sdk import MoLabSDK
 
 sdk = MoLabSDK()
-
-# 1. Run diagnostic health checks
-report = sdk.doctor()
-print("System Health:", report["status"])
-
-# 2. Acquire an idle 96GB Blackwell GPU pod
 pod = sdk.get_free_pod()
 if not pod:
     raise RuntimeError("No idle Blackwell pod available")
 
-# 3. Transform pod into a permanent non-stop machine (defeats 30m timeout + resets)
-perm = pod.make_permanent(interval=120, auto_pack=True)
-print("Permanence armed:", perm["in_pod_guard_active"])
+# Arm anti-idle permanence + vault protection
+pod.make_permanent(interval=120, auto_pack=True)
 
-# 4. Pack workspace directly into 100% on-MoLab permanent vault
-vault_res = pod.vault_pack("/workspace")
-print("Vault packed on MoLab:", vault_res["compressed_bytes"], "bytes")
-
-# 5. Delta synchronize project directory
-pod.sync("./my_project", "/workspace/my_project")
-
-# 5. Capture a workspace snapshot before running heavy compute
-snap = pod.create_snapshot(name="pre-training-checkpoint")
-print(f"Saved Snapshot: {snap['id']} ({snap['file_count']} files)")
-
-# 6. Submit an asynchronous background job
+# Sync modular 3D/ML codebase via HTTP/2 delta manifest & run detached OPTIX render
+pod.sync("./examples/3d_studio/cnc_mechanism", "/workspace/cnc_mechanism")
 job = pod.submit_job(
-    command="python3 /workspace/my_project/train.py --batch-size 32",
-    name="finetune-run-1",
-    workdir="/workspace/my_project"
+    command="/workspace/blender/blender -b -P /workspace/cnc_mechanism/build_mechanism.py",
+    name="cnc-optix-render",
+    workdir="/workspace/cnc_mechanism",
 )
-print(f"Submitted Job ID: {job['id']}")
-
-# 7. Refresh status and download artifacts
-status = sdk.get_job(job["id"])
-if status["status"] == "COMPLETED":
-    sdk.job_manager.download_artifacts(job["id"], "./results")
 ```
 
 ---
 
 ## 🔬 Hardware Specifications
 
-| Metric | CoreWeave Cloud Container Spec |
-|---|---|
-| **GPU Model** | **NVIDIA RTX PRO 6000 Blackwell Server Edition** |
-| **VRAM** | **94.97 GB GDDR7** (97,251 MB) |
-| **Compute Capability** | `sm_120` (Architecture: Blackwell, Major: 12, Minor: 0) |
-| **Multiprocessors** | 188 Streaming Multiprocessors (SMs) |
-| **Host System RAM** | 160.0 GiB RAM |
-| **Host CPU Cores** | 20 vCPUs (x86_64) |
-| **CUDA & PyTorch** | CUDA 13.0 / 13.2 + PyTorch 2.11.0 |
-| **Local Phone Storage** | **0 Bytes Used** (Zero storage footprint on client) |
+| Spec | Provisioned CoreWeave Cloud Pod |
+| :--- | :--- |
+| **GPU Accelerator** | **NVIDIA RTX PRO 6000 Blackwell Server Edition** |
+| **Memory** | **94.97 GB GDDR7 VRAM** (`97,251 MB`, `sm_120`, Architecture 12.0) |
+| **Compute Units** | `188` Streaming Multiprocessors (SMs) |
+| **Host Compute** | `160.0 GiB` RAM &bull; `20` vCPUs (`x86_64`) |
+| **GPU Software Stack** | CUDA `13.x`, PyTorch `2.11+`, Blender `5.0.0` (OPTIX), Natron `2.5.0` (`580` OFX nodes), FFmpeg `7.x` |
+| **Client Footprint** | **0 Bytes** local storage used for models, caches, or heavy checkpoints |
 
 ---
 
-## 📚 Complete Studio-Grade Documentation Suite
+## 📁 Repository Layout
 
-### Core Engineering & Product Manuals
-- 🚀 **[End-to-End User Guide](docs/USER_GUIDE.md)**: Developer workflows, zero-friction pod targeting, 1-click model deployments, and background batch jobs.
-- 🎨 **[Terminal UI & Design System](docs/UI_AND_UX.md)**: OLED Slate design tokens, status/hardware badges, layout composition, and non-interactive pipe safety.
-- 💾 **[State Management & Data Architecture](docs/STATE_MANAGEMENT.md)**: 5-tier state architecture, transactional SQLite WAL durability, and caching contracts.
-- 🛡️ **[Error Taxonomy & Remediation](docs/ERROR_HANDLING.md)**: Typed `MoLabError` hierarchy, dynamic exception classification, and zero-leak secret redaction.
-- 🧪 **[Testing & Reliability Guide](docs/TESTING.md)**: Deterministic mocking architecture, test matrix, and continuous verification guidelines.
-- 🏛️ **[Technical Architecture & Protocols](docs/ARCHITECTURE.md)**: Network topology, Starlette REST acceleration, Clerk auto-minting, and system subsystems.
-- 📜 **[Architectural Decision Records (ADRs)](docs/DECISIONS.md)**: Rationale and trade-offs for ADR-001 through ADR-008.
-- 🤝 **[Autonomous Session Handoff](docs/SESSION_HANDOFF.md)**: Active state markers, verification checklists, and continuity contracts for autonomous agents.
+```text
+molab-cli/
+├── .github/workflows/              # CI matrix (Python 3.10–3.13) & Sentinel tunnel workflow
+├── assets/
+│   ├── hero.png                    # Custom rebranded Blackwell studio hero banner
+│   ├── screenshots/                # Real CLI Rich OLED & Web Control Center screenshots
+│   └── showcase/                   # 3D animated reels, storyboards & CAD renders from Blackwell
+├── docs/                           # 23 engineering manuals, ADRs, MCP & workload guides
+├── examples/
+│   ├── pipeline_manifest.json      # Multi-pod DAG batch manifest
+│   └── 3d_studio/                  # Reproducible Blender 5.0 OPTIX 3D & 15s film scripts
+├── src/molab_cli/
+│   ├── commands/                   # 6 modular CLI packages (compute, files, jobs, gateway, agent, system)
+│   ├── client.py / backend.py      # Next-Action & Marimo REST/HTTP2/SSE clients + retry backoff
+│   ├── compat.py / db.py / retry.py# Cross-platform process/SQLite WAL/exponential backoff layers
+│   └── web.py / mcp.py / sdk.py    # FastAPI Web Dashboard, 48-tool MCP Server & Python SDK
+└── tests/                          # 214 unit & integration tests (pytest)
+```
 
-### AI Infrastructure & Serving
-- ⚡ **[60-Second 1-Click Deployment](docs/QUICKSTART_NON_TECH.md)**: Fast-track model serving with automated bridge and client setups.
-- 🤖 **[Blackwell 96GB Model Catalog](docs/MODEL_CATALOG_CONFIGS.md)**: Category-wise Blackwell hyperparameters, geometry profiles, and vLLM launch commands.
-- 🚀 **[Inference Engine Optimization](docs/INFERENCE_ENGINE_OPTIMIZATION.md)**: Kernel dispatch, FlashInfer, Prefix Caching (APC), Chunked Prefill, and memory geometry.
-- 🌐 **[Tunneling & Ingress Architecture](docs/TUNNELING_AND_INGRESS.md)**: Cloudflare Quick & Named Tunnels, SSE keep-alives, CORS, and Cursor/Claude Code setups.
-- 🔐 **[Gateway, Security & Telemetry](docs/GATEWAY_AND_SECURITY.md)**: Virtual key governance (`sk-molab-...`), SQLite WAL rate limiting, and Prometheus metrics.
+---
 
-### Automation, Workloads & Reference
-- 🐍 **[Python SDK API Reference](docs/API_REFERENCE.md)**: Exhaustive reference for `MoLabSDK`, `Pod`, `MoLabVault`, `KeepaliveManager`, `GalleryManager`, and `BatchOrchestrator`.
-- 🤖 **[Model Context Protocol (MCP) Guide](docs/MCP_GUIDE.md)**: Complete guide to all 48 typed tools with schemas, agent workflows, and Claude/Cursor configurations.
-- 🛡️ **[Permanence & Keepalive Guide](docs/PERMANENCE_GUIDE.md)**: Architecture of the 100% on-MoLab vault, in-pod guard, and dual-loop anti-idle supervisor.
-- ⚡ **[Multi-Pod Batch Orchestration](docs/BATCH_ORCHESTRATION.md)**: DAG pipeline scheduling, dynamic worker pools, retries, and matrix parameter sweeps.
-- 🍳 **[Production Workload Cookbook](docs/WORKLOAD_COOKBOOK.md)**: Battle-tested recipes for Real-ESRGAN 4K remastering, vLLM / Ollama serving, Whisper transcription, LoRA fine-tuning, and SDXL.
-- 📖 **[Command-Line Reference](docs/CLI_REFERENCE.md)**: Full manual covering all 16 command groups and flags.
-- 🤖 **[Autonomous Agent Guide](docs/AGENT_GUIDE.md)**: Operational rules, memory safeguards, and safety runbooks for AI coding agents.
-- 🔧 **[Troubleshooting Runbook](docs/TROUBLESHOOTING.md)**: Diagnosing Clerk 401s, WebSocket disconnects, and OOM exceptions.
+## 📚 Documentation Suite
+
+<details>
+<summary><b>📖 Explore All 23 Engineering & Operational Guides (`docs/`)</b></summary>
+
+- **Core Architecture & UX:** [USER_GUIDE.md](docs/USER_GUIDE.md) &bull; [CLI_REFERENCE.md](docs/CLI_REFERENCE.md) &bull; [UI_AND_UX.md](docs/UI_AND_UX.md) &bull; [ARCHITECTURE.md](docs/ARCHITECTURE.md) &bull; [STATE_MANAGEMENT.md](docs/STATE_MANAGEMENT.md) &bull; [ERROR_HANDLING.md](docs/ERROR_HANDLING.md) &bull; [TESTING.md](docs/TESTING.md) &bull; [DECISIONS.md](docs/DECISIONS.md)
+- **Inference, Gateways & Security:** [QUICKSTART_NON_TECH.md](docs/QUICKSTART_NON_TECH.md) &bull; [MODEL_CATALOG_CONFIGS.md](docs/MODEL_CATALOG_CONFIGS.md) &bull; [INFERENCE_ENGINE_OPTIMIZATION.md](docs/INFERENCE_ENGINE_OPTIMIZATION.md) &bull; [TUNNELING_AND_INGRESS.md](docs/TUNNELING_AND_INGRESS.md) &bull; [GATEWAY_AND_SECURITY.md](docs/GATEWAY_AND_SECURITY.md)
+- **SDK, MCP & Automation:** [API_REFERENCE.md](docs/API_REFERENCE.md) &bull; [MCP_GUIDE.md](docs/MCP_GUIDE.md) &bull; [PERMANENCE_GUIDE.md](docs/PERMANENCE_GUIDE.md) &bull; [BATCH_ORCHESTRATION.md](docs/BATCH_ORCHESTRATION.md) &bull; [WORKLOAD_COOKBOOK.md](docs/WORKLOAD_COOKBOOK.md) &bull; [AGENT_GUIDE.md](docs/AGENT_GUIDE.md) &bull; [SESSION_HANDOFF.md](docs/SESSION_HANDOFF.md) &bull; [TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) &bull; [BUG_AUDIT.md](docs/BUG_AUDIT.md)
+
+</details>
 
 ---
 
 ## 📄 License
 
-MIT License. Copyright (c) 2026 TG Habib.
+MIT License &mdash; Copyright &copy; 2026 [TG Habib](https://github.com/The-habib). See [LICENSE](LICENSE).

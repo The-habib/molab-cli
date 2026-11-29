@@ -22,12 +22,18 @@ MOLAB_BASE = "https://molab.marimo.io"
 
 # Fallback known action IDs in case dynamic resolution fails
 FALLBACK_ACTIONS = {
-    "createNotebook": "7fec248cb86d8779a75078736a73768f147ee6595f",
-    "duplicateNotebook": "40d513a53713263c7e6831a455182319cb97b280d7",
-    "deleteNotebook": "401f2d3ad08b96b4eb774c8555a74430b316e09833",
-    "shutdownNotebook": "6060c18435b4cf0d53a27bc340bec940326da3016b",
-    "editTitle": "60050e636a864b289f1328e29bea3a4e66250a498f",
+    "createNotebook": "00cb94a13f1a287f4b9376b4c38cb4dd1198d466bd",
+    "generateWithAI": "40d7175a033b1626cf93865269ad1f0fa630fdc235",
+    "importUpload": "402c177f87ec69af10320efea42428b9af011c2aa3",
+    "importFromUrl": "4039609c966165a5de427f3b9ba03550ac0a7d8105",
+    "createSynced": "40a0a8af2d28abc3905fdcf5dbfc13f7687b143abe",
+    "duplicateNotebook": "40256112063f9456d58521445ca6a548fbd4dfd49a",
+    "deleteNotebook": "40e88bb7a5443ea2ce858c5b75367cb1f35edb440d",
+    "shutdownNotebook": "60647878d5118cf852766786e16543bbd4eb4dea7d",
+    "editTitle": "601d9fd2e4f406257c5356e1dd505a8eed2ea985c4",
+    "onSaveAndRestart": "602bc0759518947b85f903d661fd032df5d8b3d377",
     "setGalleryVisibility": "7f088d66bde03b8ce73ed706e5426919f511b7c084",
+    "checkSyncedExists": "40fd7a7029ad1506a25c329f9a76fa629f599e8463",
 }
 
 
@@ -250,7 +256,7 @@ class MoLabClient:
         Create a new cloud notebook on MoLab.
         Supports Blackwell GPU ('rtxp6000' or 'blackwell').
         """
-        action_id = FALLBACK_ACTIONS.get("createNotebook") or self.resolve_action_id("createNotebook")
+        action_id = self.resolve_action_id("createNotebook") or FALLBACK_ACTIONS.get("createNotebook")
 
         if not code.strip():
             code = "import marimo as mo\n"
@@ -342,6 +348,31 @@ class MoLabClient:
         sandbox_id = sb_m.group(1) if sb_m else None
         session_b64 = sb_m.group(2) if sb_m else None
 
+        if not session_b64 or not sandbox_id:
+            try:
+                status, body, _ = self.fetch_url(
+                    f"{MOLAB_BASE}/api/notebook/launch",
+                    method="POST",
+                    data=json.dumps({"notebookId": nb_id}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                )
+                if status == 200:
+                    data = json.loads(body)
+                    url = data.get("url", "")
+                    sb_m = re.search(r'https://(sb-[a-zA-Z0-9]+)-session\.sb\.molab\.run/session/([^"\'\s]+)', url)
+                    if sb_m:
+                        sandbox_id = sb_m.group(1)
+                        session_b64 = sb_m.group(2)
+                    sess = data.get("session") or {}
+                    if not sandbox_id and sess.get("sandboxId"):
+                        sandbox_id = sess.get("sandboxId")
+                    if not session_b64 and sess.get("authToken"):
+                        import base64
+                        token_payload = json.dumps({"sandbox_id": sandbox_id, "auth_token": sess.get("authToken")})
+                        session_b64 = base64.urlsafe_b64encode(token_payload.encode("utf-8")).decode("utf-8")
+            except Exception:
+                pass
+
         return {
             "id": nb_id,
             "title": title,
@@ -360,10 +391,10 @@ class MoLabClient:
         """
         rsc = self.get_notebook_rsc(nb_id)
 
-        # Find onTitleChange:"$hXX"
-        ref_match = re.search(r'"onTitleChange":"\$h([a-z0-9]+)"', rsc)
+        # Find onTitleChange or onRenameNotebook: "$hXX"
+        ref_match = re.search(r'"(?:onTitleChange|onRenameNotebook)":"\$h([a-z0-9]+)"', rsc)
         if not ref_match:
-            raise RuntimeError(f"Could not locate onTitleChange action reference in {nb_id}")
+            raise RuntimeError(f"Could not locate rename action reference in {nb_id}")
 
         ref_id = ref_match.group(1)
         action_match = re.search(rf"\n{ref_id}:\{{\"id\":\"([a-f0-9]+)\",\"bound\":\"\$@([a-z0-9]+)\"\}}", rsc)
@@ -554,3 +585,124 @@ class MoLabClient:
         )
         if status != 200:
             raise RuntimeError(f"Delete failed (HTTP {status}): {body[:200]}")
+
+    def check_synced_url(self, url: str) -> Dict[str, Any]:
+        """
+        Validate a GitHub, Gist, or Colab URL via checkSyncedNotebookExistsAction.
+        Returns parsed source metadata and availability status.
+        """
+        action_id = FALLBACK_ACTIONS.get(
+            "checkSyncedExists", "40fd7a7029ad1506a25c329f9a76fa629f599e8463"
+        )
+        payload = [url.strip()]
+        status, body, _ = self.fetch_url(
+            f"{MOLAB_BASE}/notebooks",
+            method="POST",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Next-Action": action_id,
+                "Content-Type": "text/plain;charset=UTF-8",
+                "Accept": "text/x-component",
+            },
+        )
+        if status != 200:
+            raise RuntimeError(f"URL check failed (HTTP {status}): {body[:200]}")
+
+        for line in body.split("\n"):
+            if line.startswith("1:"):
+                try:
+                    data = json.loads(line[2:])
+                    if data.get("success"):
+                        return data.get("data", {})
+                    else:
+                        raise RuntimeError(data.get("error") or "Unknown error checking URL")
+                except json.JSONDecodeError:
+                    pass
+
+        raise RuntimeError(f"Unexpected checkSyncedExists response: {body[:300]}")
+
+    def import_from_url(
+        self,
+        url: str,
+        title: Optional[str] = None,
+        gpu: str = "rtxp6000",
+        cpu: int = 4,
+        memory: int = 32,
+        gpu_count: int = 1,
+    ) -> str:
+        """
+        Import a public .py or .ipynb notebook from GitHub, Gist, or Colab into MoLab.
+        """
+        meta = self.check_synced_url(url)
+        source = meta.get("notebookSource") or {}
+        raw_url = source.get("rawUrl")
+        inferred_filename = source.get("filename", "imported_notebook")
+
+        if not raw_url:
+            if "github.com" in url and "/blob/" in url:
+                raw_url = url.replace("github.com", "raw.githubusercontent.com").replace("/blob/", "/")
+            else:
+                raw_url = url
+
+        status, code_content, _ = self.fetch_url(raw_url, method="GET")
+        if status != 200 or not code_content.strip():
+            raise RuntimeError(f"Failed to fetch notebook code from {raw_url} (HTTP {status})")
+
+        notebook_title = title or inferred_filename.replace(".py", "").replace(".ipynb", "")
+        nb_id = self.create_notebook(
+            code=code_content,
+            gpu=gpu,
+            cpu=cpu,
+            memory=memory,
+            gpu_count=gpu_count,
+        )
+        if notebook_title:
+            try:
+                self.rename_notebook(nb_id, notebook_title)
+            except Exception:
+                pass
+        return nb_id
+
+    def generate_with_ai(
+        self,
+        prompt: str,
+        title: Optional[str] = None,
+        gpu: str = "rtxp6000",
+        cpu: int = 4,
+        memory: int = 32,
+        gpu_count: int = 1,
+    ) -> str:
+        """
+        Create a new notebook pre-populated with reactive marimo template code
+        based on a natural language specification or prompt.
+        """
+        clean_prompt = prompt.strip()
+        code_template = (
+            f"# Generated by MoLab AI for: {clean_prompt}\n"
+            f"import marimo\n\n"
+            f"app = marimo.App(width='full')\n\n"
+            f"@app.cell\n"
+            f"def __():\n"
+            f"    import marimo as mo\n"
+            f"    import torch\n"
+            f"    mo.md(f'# {clean_prompt}\\n\\n*Running on NVIDIA Blackwell GPU (CUDA: {{torch.cuda.is_available()}})*')\n"
+            f"    return mo, torch\n\n"
+            f"@app.cell\n"
+            f"def __(mo):\n"
+            f"    mo.md('### Project Setup & Interactive Canvas')\n"
+            f"    return\n"
+        )
+        nb_title = title or clean_prompt[:40].replace("\n", " ")
+        nb_id = self.create_notebook(
+            code=code_template,
+            gpu=gpu,
+            cpu=cpu,
+            memory=memory,
+            gpu_count=gpu_count,
+        )
+        if nb_title:
+            try:
+                self.rename_notebook(nb_id, nb_title)
+            except Exception:
+                pass
+        return nb_id

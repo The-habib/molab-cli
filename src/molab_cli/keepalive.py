@@ -260,7 +260,7 @@ class KeepaliveManager:
         """
         Ping data plane proxy endpoint to refresh the CoreWeave idle connection timer.
         """
-        url = f"{session.base_url}/api/usage?token={session.auth_token}"
+        url = f"{session.base_url}/api/usage?access_token={session.auth_token}&token={session.auth_token}"
         req = urllib.request.Request(url, headers={"User-Agent": "MoLab-Keepalive/2.0"})
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -268,7 +268,7 @@ class KeepaliveManager:
         except Exception:
             # Fallback to status endpoint
             try:
-                url_st = f"{session.base_url}/api/status?token={session.auth_token}"
+                url_st = f"{session.base_url}/api/status?access_token={session.auth_token}&token={session.auth_token}"
                 req_st = urllib.request.Request(url_st, headers={"User-Agent": "MoLab-Keepalive/2.0"})
                 with urllib.request.urlopen(req_st, timeout=timeout) as resp_st:
                     return resp_st.status == 200

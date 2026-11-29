@@ -265,12 +265,12 @@ class SandboxSession:
     def ws_terminal_url(self) -> str:
         self.resolve()
         rows, cols = self._get_terminal_size()
-        return f"wss://{self.sandbox_id}.sb.molab.run/terminal/ws?token={self.auth_token}&rows={rows}&cols={cols}"
+        return f"wss://{self.sandbox_id}.sb.molab.run/terminal/ws?access_token={self.auth_token}&access_token={self.auth_token}&token={self.auth_token}&rows={rows}&cols={cols}"
 
     def check_health(self) -> Dict[str, Any]:
         """Check health status of the sandbox via HTTP."""
         self.resolve()
-        url = f"{self.base_url}/api/status?token={self.auth_token}"
+        url = f"{self.base_url}/api/status?access_token={self.auth_token}&access_token={self.auth_token}&token={self.auth_token}"
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
         with urllib.request.urlopen(req, timeout=8) as resp:
             return json.loads(resp.read().decode("utf-8"))
@@ -470,7 +470,7 @@ class SandboxSession:
                 tar_size = os.path.getsize(temp_tar)
 
                 # Upload tarball to pod /tmp via native HTTP
-                upload_url = f"{self.base_url}/api/files/create?token={self.auth_token}"
+                upload_url = f"{self.base_url}/api/files/create?access_token={self.auth_token}&access_token={self.auth_token}&token={self.auth_token}"
                 try:
                     with open(temp_tar, "rb") as tf:
                         files = {"file": (tar_name, tf, "application/gzip")}
@@ -515,7 +515,7 @@ class SandboxSession:
         self.execute_command(f"mkdir -p {dest_dir}")
 
         # Stream directly via native Marimo HTTP multipart file upload API
-        upload_url = f"{self.base_url}/api/files/create?token={self.auth_token}"
+        upload_url = f"{self.base_url}/api/files/create?access_token={self.auth_token}&access_token={self.auth_token}&token={self.auth_token}"
         try:
             with open(p, "rb") as f:
                 files = {"file": (dest_name, f, "application/octet-stream")}
@@ -558,7 +558,7 @@ class SandboxSession:
 
             temp_local_tar = os.path.join(scratch_dir, tar_name)
             try:
-                download_url = f"{self.base_url}/api/files/download?path=/tmp/{tar_name}&token={self.auth_token}"
+                download_url = f"{self.base_url}/api/files/download?path=/tmp/{tar_name}&access_token={self.auth_token}&token={self.auth_token}"
                 try:
                     with httpx.Client(timeout=120.0) as client:
                         with client.stream("GET", download_url) as resp:
@@ -584,7 +584,7 @@ class SandboxSession:
 
         os.makedirs(os.path.dirname(dest_p), exist_ok=True)
 
-        download_url = f"{self.base_url}/api/files/download?path={remote_path}&token={self.auth_token}"
+        download_url = f"{self.base_url}/api/files/download?path={remote_path}&access_token={self.auth_token}&token={self.auth_token}"
         try:
             with httpx.Client(timeout=120.0) as client:
                 with client.stream("GET", download_url) as resp:
@@ -849,7 +849,7 @@ class SandboxSession:
         """Synchronously upload a JSON request payload to pod /tmp using in-memory multipart upload."""
         self.resolve()
         req_name = f"_req_{uuid.uuid4().hex[:8]}.json"
-        upload_url = f"{self.base_url}/api/files/create?token={self.auth_token}"
+        upload_url = f"{self.base_url}/api/files/create?access_token={self.auth_token}&access_token={self.auth_token}&token={self.auth_token}"
         files = {"file": (req_name, json_bytes, "application/json")}
         data = {"path": "/tmp", "type": "file", "name": req_name}
         with httpx.Client(timeout=30.0) as client:
@@ -861,7 +861,7 @@ class SandboxSession:
         """Upload a JSON request payload to pod /tmp using native Marimo multipart upload in memory."""
         self.resolve()
         req_name = f"_req_{uuid.uuid4().hex[:8]}.json"
-        upload_url = f"{self.base_url}/api/files/create?token={self.auth_token}"
+        upload_url = f"{self.base_url}/api/files/create?access_token={self.auth_token}&access_token={self.auth_token}&token={self.auth_token}"
         files = {"file": (req_name, json_bytes, "application/json")}
         data = {"path": "/tmp", "type": "file", "name": req_name}
         async with httpx.AsyncClient(timeout=30.0) as client:
@@ -1213,7 +1213,7 @@ class LocalHttpForwarder:
                         req_name = session._upload_temp_json_payload_sync(body)
                     except Exception:
                         req_name = f"_req_{uuid.uuid4().hex[:8]}.json"
-                        upload_url = f"{session.base_url}/api/files/create?token={session.auth_token}"
+                        upload_url = f"{session.base_url}/api/files/create?access_token={session.auth_token}&token={session.auth_token}"
                         subprocess.run(
                             ["curl", "-s", "-f", "-X", "POST", upload_url,
                              "-F", "path=/tmp", "-F", "type=file", "-F", f"name={req_name}",

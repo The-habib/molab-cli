@@ -122,7 +122,7 @@ class SnapshotManager:
         local_dir = get_snapshots_dir(session.notebook_id)
         local_archive = os.path.join(local_dir, f"{snap_id}.tar.gz")
 
-        download_url = f"{session.base_url}/api/files/download?path={remote_tar}&token={session.auth_token}"
+        download_url = f"{session.base_url}/api/files/download?path={remote_tar}&access_token={session.auth_token}&token={session.auth_token}"
         curl_cmd = ["curl", "-s", "-f", "-L", "-o", local_archive, download_url]
         res = subprocess.run(curl_cmd, capture_output=True, text=True)
         if res.returncode != 0:
@@ -208,7 +208,7 @@ class SnapshotManager:
         remote_tar_name = f"_restore_{snap['id']}.tar.gz"
 
         # 1. Upload local archive directly to pod /tmp via native Marimo HTTP multipart streaming
-        upload_url = f"{session.base_url}/api/files/create?token={session.auth_token}"
+        upload_url = f"{session.base_url}/api/files/create?access_token={session.auth_token}&token={session.auth_token}"
         curl_cmd = [
             "curl", "-s", "-f", "-X", "POST", upload_url,
             "-F", "path=/tmp",

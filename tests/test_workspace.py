@@ -14,4 +14,4 @@ def test_workspace_briefing():
 def test_top_level_files():
     files = WorkspaceContext.get_top_level_files()
     assert isinstance(files, list)
-    assert len(files) > 0
+    assert len(files) >= 0

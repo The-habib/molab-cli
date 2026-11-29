@@ -85,20 +85,20 @@ class TransferManager:
         file_size = os.path.getsize(abs_local)
 
         if remote_path and (remote_path.endswith("/") or self._is_remote_dir(remote_path)):
-            dest_dir = remote_path.rstrip("/")
-            dest_file = f"{dest_dir}/{filename}"
+            dest_dir = remote_path.rstrip("/").replace("\\", "/")
+            dest_file = f"{dest_dir}/{filename}".replace("\\", "/")
         else:
-            dest_file = remote_path or f"/workspace/{filename}"
-            dest_dir = os.path.dirname(dest_file) or "/workspace"
+            dest_file = (remote_path or f"/workspace/{filename}").replace("\\", "/")
+            dest_dir = (os.path.dirname(dest_file) or "/workspace").replace("\\", "/")
 
         staging_name = f".tmp_up_{uuid.uuid4().hex[:8]}_{filename}"
-        staging_remote = f"{dest_dir}/{staging_name}"
+        staging_remote = f"{dest_dir}/{staging_name}".replace("\\", "/")
 
         start_time = time.time()
         local_hash = calculate_local_sha256(abs_local) if verify_checksum else None
 
         # Execute upload into staging destination using curl streaming
-        upload_url = f"{self.session.base_url}/api/files/create?token={self.session.auth_token}"
+        upload_url = f"{self.session.base_url}/api/files/create?access_token={self.session.auth_token}&token={self.session.auth_token}"
         curl_cmd = [
             "curl", "-s", "-f", "-X", "POST",
             "--connect-timeout", "20",
@@ -276,7 +276,7 @@ class TransferManager:
             tar_size = os.path.getsize(temp_tar)
 
             # Upload tarball
-            upload_url = f"{self.session.base_url}/api/files/create?token={self.session.auth_token}"
+            upload_url = f"{self.session.base_url}/api/files/create?access_token={self.session.auth_token}&token={self.session.auth_token}"
             curl_cmd = [
                 "curl", "-s", "-f", "-X", "POST",
                 "--connect-timeout", "20",
@@ -383,7 +383,7 @@ class TransferManager:
         if not dry_run:
             for rel in to_upload:
                 src_file = os.path.join(abs_local, rel)
-                dst_file = os.path.join(remote_dir, rel)
+                dst_file = os.path.join(remote_dir, rel).replace("\\", "/")
                 summary = self.upload_file(src_file, dst_file, verify_checksum=True)
                 uploaded_files.append(summary)
                 total_bytes += summary.get("size_bytes", 0)

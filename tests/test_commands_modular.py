@@ -18,25 +18,25 @@ from molab_cli.commands.system import SYSTEM_COMMANDS
 
 def test_modular_command_counts():
     assert len(AGENT_COMMANDS) == 6
-    assert len(COMPUTE_COMMANDS) == 13
+    assert len(COMPUTE_COMMANDS) == 15
     assert len(FILES_COMMANDS) == 12
     assert len(GATEWAY_COMMANDS) == 12
     assert len(JOBS_COMMANDS) == 4
     assert len(SYSTEM_COMMANDS) == 11
-    assert len(ALL_COMMANDS) == 58
+    assert len(ALL_COMMANDS) == 60
 
 
 def test_register_all_commands_on_fresh_group():
     fresh_group = click.Group("test_fresh")
     register_all_commands(fresh_group)
-    assert len(fresh_group.commands) == 58
+    assert len(fresh_group.commands) == 60
 
 
-def test_all_58_commands_registered_on_cli():
+def test_all_60_commands_registered_on_cli():
     expected_commands = {
         "ui", "web", "dashboard", "chat", "mcp", "gallery",
         "login", "status", "exec", "shell", "install", "doctor", "capabilities", "kernel", "pkg", "keepalive", "permanent",
-        "list", "create", "compute", "inspect", "ps", "free", "stop", "delete", "gpu", "usage", "env", "thumbnail", "connections",
+        "list", "create", "generate", "import", "compute", "inspect", "ps", "free", "stop", "delete", "gpu", "usage", "env", "thumbnail", "connections",
         "forward", "bridge", "share", "public", "credentials", "creds", "keys", "stats", "analytics", "perf", "deploy", "serve",
         "push", "pull", "cat", "download", "rename", "clone", "sync", "export", "file", "snapshot", "storage", "vault",
         "job", "workload", "batch", "notify",

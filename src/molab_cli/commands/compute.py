@@ -85,35 +85,78 @@ def cmd_list(as_json: bool):
 
 @click.command("create")
 @click.option("--code", type=click.Path(exists=True), help="Local python file to upload")
+@click.option("--prompt", help="Natural language prompt to generate notebook with MoLab AI")
+@click.option("--url", help="Public GitHub, Gist, or Colab URL to import")
 @click.option("--blackwell/--cpu-only", default=True, help="Attach NVIDIA RTX Pro 6000 Blackwell Server Edition")
 @click.option("--cpu", default=4, help="CPU cores (default 4)")
 @click.option("--memory", default=32, help="RAM in GiB (default 32)")
 @click.option("--title", help="Optional notebook title")
-def cmd_create(code: Optional[str], blackwell: bool, cpu: int, memory: int, title: Optional[str]):
+def cmd_create(
+    code: Optional[str],
+    prompt: Optional[str],
+    url: Optional[str],
+    blackwell: bool,
+    cpu: int,
+    memory: int,
+    title: Optional[str],
+):
     """Create a new cloud notebook sandbox (with NVIDIA Blackwell GPU by default)."""
-    code_content = "import marimo as mo\n"
-    if code:
-        code_content = Path(code).read_text(encoding="utf-8")
-
+    client = MoLabClient()
+    hw_desc = "NVIDIA RTX PRO 6000 Blackwell (96GB VRAM)" if blackwell else "CPU Only"
     gpu_type = "rtxp6000" if blackwell else ""
     gpu_cnt = 1 if blackwell else 0
 
-    client = MoLabClient()
-    hw_desc = "NVIDIA RTX PRO 6000 Blackwell (96GB VRAM)" if blackwell else "CPU Only"
-    with console.status(f"[bold green]Provisioning MoLab sandbox on CoreWeave ({hw_desc})...[/bold green]"):
-        try:
-            nb_id = client.create_notebook(
-                code=code_content,
-                gpu=gpu_type,
-                cpu=cpu,
-                memory=memory,
-                gpu_count=gpu_cnt,
-            )
-            if blackwell:
-                client.update_compute(nb_id, gpu="rtxp6000", cpu=cpu, memory=memory, gpu_count=1)
-        except Exception as e:
-            console.print(f"[red]Error creating notebook:[/red] {e}")
-            return
+    if prompt:
+        with console.status(f"[bold green]Generating notebook with MoLab AI ({hw_desc})...[/bold green]"):
+            try:
+                nb_id = client.generate_with_ai(
+                    prompt=prompt,
+                    title=title,
+                    gpu=gpu_type,
+                    cpu=cpu,
+                    memory=memory,
+                    gpu_count=gpu_cnt,
+                )
+                if blackwell:
+                    client.update_compute(nb_id, gpu="rtxp6000", cpu=cpu, memory=memory, gpu_count=1)
+            except Exception as e:
+                console.print(f"[red]Error generating notebook:[/red] {e}")
+                return
+    elif url:
+        with console.status(f"[bold green]Verifying and importing notebook from {url}...[/bold green]"):
+            try:
+                nb_id = client.import_from_url(
+                    url=url,
+                    title=title,
+                    gpu=gpu_type,
+                    cpu=cpu,
+                    memory=memory,
+                    gpu_count=gpu_cnt,
+                )
+                if blackwell:
+                    client.update_compute(nb_id, gpu="rtxp6000", cpu=cpu, memory=memory, gpu_count=1)
+            except Exception as e:
+                console.print(f"[red]Error importing notebook:[/red] {e}")
+                return
+    else:
+        code_content = "import marimo as mo\n"
+        if code:
+            code_content = Path(code).read_text(encoding="utf-8")
+
+        with console.status(f"[bold green]Provisioning MoLab sandbox on CoreWeave ({hw_desc})...[/bold green]"):
+            try:
+                nb_id = client.create_notebook(
+                    code=code_content,
+                    gpu=gpu_type,
+                    cpu=cpu,
+                    memory=memory,
+                    gpu_count=gpu_cnt,
+                )
+                if blackwell:
+                    client.update_compute(nb_id, gpu="rtxp6000", cpu=cpu, memory=memory, gpu_count=1)
+            except Exception as e:
+                console.print(f"[red]Error creating notebook:[/red] {e}")
+                return
 
     if title:
         try:
@@ -130,6 +173,90 @@ def cmd_create(code: Optional[str], blackwell: bool, cpu: int, memory: int, titl
         f"[dim]To start root shell: [bold]molabctl shell {nb_id}[/bold][/dim]\n"
         f"[dim]To run command:     [bold]molabctl exec {nb_id} 'nvidia-smi'[/bold][/dim]",
         title="New Cloud Sandbox",
+        border_style="green",
+    ))
+
+
+@click.command("generate")
+@click.argument("prompt")
+@click.option("--blackwell/--cpu-only", default=True, help="Attach NVIDIA RTX Pro 6000 Blackwell Server Edition")
+@click.option("--cpu", default=4, help="CPU cores (default 4)")
+@click.option("--memory", default=32, help="RAM in GiB (default 32)")
+@click.option("--title", help="Optional notebook title")
+def cmd_generate(prompt: str, blackwell: bool, cpu: int, memory: int, title: Optional[str]):
+    """Generate a new cloud notebook with MoLab AI from a natural language prompt."""
+    client = MoLabClient()
+    hw_desc = "NVIDIA RTX PRO 6000 Blackwell (96GB VRAM)" if blackwell else "CPU Only"
+    gpu_type = "rtxp6000" if blackwell else ""
+    gpu_cnt = 1 if blackwell else 0
+
+    with console.status(f"[bold green]Generating notebook with MoLab AI ({hw_desc})...[/bold green]"):
+        try:
+            nb_id = client.generate_with_ai(
+                prompt=prompt,
+                title=title,
+                gpu=gpu_type,
+                cpu=cpu,
+                memory=memory,
+                gpu_count=gpu_cnt,
+            )
+            if blackwell:
+                client.update_compute(nb_id, gpu="rtxp6000", cpu=cpu, memory=memory, gpu_count=1)
+        except Exception as e:
+            handle_cli_error(e, title="AI Generation Failed")
+            return
+
+    console.print(Panel(
+        f"[bold green]AI Notebook Generated Successfully![/bold green]\n\n"
+        f"[bold]Prompt:[/bold] {prompt}\n"
+        f"[bold]ID:[/bold] {nb_id}\n"
+        f"[bold]Hardware:[/bold] {hw_desc}\n"
+        f"[bold]URL:[/bold] https://molab.marimo.io/notebooks/{nb_id}\n\n"
+        f"[dim]To start root shell: [bold]molab shell {nb_id}[/bold][/dim]\n"
+        f"[dim]To inspect GPU:      [bold]molab gpu {nb_id}[/bold][/dim]",
+        title="MoLab AI Notebook",
+        border_style="green",
+    ))
+
+
+@click.command("import")
+@click.argument("url")
+@click.option("--blackwell/--cpu-only", default=True, help="Attach NVIDIA RTX Pro 6000 Blackwell Server Edition")
+@click.option("--cpu", default=4, help="CPU cores (default 4)")
+@click.option("--memory", default=32, help="RAM in GiB (default 32)")
+@click.option("--title", help="Optional notebook title")
+def cmd_import(url: str, blackwell: bool, cpu: int, memory: int, title: Optional[str]):
+    """Import a public .py or .ipynb notebook directly from GitHub, Gist, or Colab URL."""
+    client = MoLabClient()
+    hw_desc = "NVIDIA RTX PRO 6000 Blackwell (96GB VRAM)" if blackwell else "CPU Only"
+    gpu_type = "rtxp6000" if blackwell else ""
+    gpu_cnt = 1 if blackwell else 0
+
+    with console.status(f"[bold green]Verifying and importing notebook from {url}...[/bold green]"):
+        try:
+            nb_id = client.import_from_url(
+                url=url,
+                title=title,
+                gpu=gpu_type,
+                cpu=cpu,
+                memory=memory,
+                gpu_count=gpu_cnt,
+            )
+            if blackwell:
+                client.update_compute(nb_id, gpu="rtxp6000", cpu=cpu, memory=memory, gpu_count=1)
+        except Exception as e:
+            handle_cli_error(e, title="Notebook Import Failed")
+            return
+
+    console.print(Panel(
+        f"[bold green]Notebook Imported Successfully![/bold green]\n\n"
+        f"[bold]Source URL:[/bold] {url}\n"
+        f"[bold]ID:[/bold] {nb_id}\n"
+        f"[bold]Hardware:[/bold] {hw_desc}\n"
+        f"[bold]URL:[/bold] https://molab.marimo.io/notebooks/{nb_id}\n\n"
+        f"[dim]To start root shell: [bold]molab shell {nb_id}[/bold][/dim]\n"
+        f"[dim]To view notebook:    [bold]molab cat {nb_id}[/bold][/dim]",
+        title="Imported Cloud Sandbox",
         border_style="green",
     ))
 
@@ -618,6 +745,8 @@ def cmd_connections(notebook_id: str, as_json: bool):
 COMPUTE_COMMANDS = [
     cmd_list,
     cmd_create,
+    cmd_generate,
+    cmd_import,
     cmd_compute,
     cmd_inspect,
     cmd_ps,
