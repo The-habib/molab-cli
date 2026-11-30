@@ -620,6 +620,78 @@ class MoLabMCPServer:
                     "required": ["slug"],
                 },
             },
+            {
+                "name": "molab_job_wait",
+                "description": "Wait for a background job to finish and return final status, exit code, and trailing HTTP logs.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "job_id": {"type": "string", "description": "Background job ID"},
+                        "timeout": {"type": "number", "description": "Max seconds to wait (default: 600)"},
+                        "download_dir": {"type": "string", "description": "Optional local directory to pull artifacts into"},
+                    },
+                    "required": ["job_id"],
+                },
+            },
+            {
+                "name": "molab_3d_doctor",
+                "description": "Inspect remote pod GPU VRAM, headless Blender OPTIX/CUDA devices, PTX cache, and FFmpeg readiness.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "notebook_id": {"type": "string", "description": "Target notebook pod ID"},
+                    },
+                    "required": ["notebook_id"],
+                },
+            },
+            {
+                "name": "molab_3d_inspect",
+                "description": "Audit a local or remote .blend/.glb/.obj/.fbx/.stl asset for geometry, topology, UVs, Solidify spikes, and textures.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "notebook_id": {"type": "string", "description": "Target notebook pod ID"},
+                        "asset_path": {"type": "string", "description": "Local or remote path to 3D asset"},
+                        "spike_threshold": {"type": "number", "description": "Max mesh dimension threshold in meters (default: 1.8)"},
+                    },
+                    "required": ["notebook_id", "asset_path"],
+                },
+            },
+            {
+                "name": "molab_3d_render",
+                "description": "Delta-sync a modular 3D project OR auto-shoot a 3D asset (.blend/.glb/.obj/.fbx) on Cycles OPTIX GPU and pull renders.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "notebook_id": {"type": "string", "description": "Target notebook pod ID"},
+                        "project_dir": {"type": "string", "description": "Local 3D scripts directory"},
+                        "entry_script": {"type": "string", "description": "Entry Python script inside project_dir"},
+                        "asset_path": {"type": "string", "description": "Standalone .blend/.glb/.obj/.fbx/.stl asset for auto studio shoot"},
+                        "mode": {"type": "string", "enum": ["preflight", "clay", "draft", "final", "turntable"], "description": "Pipeline mode (default: draft)"},
+                        "views": {"type": "string", "description": "Optional comma-separated camera subset"},
+                        "samples": {"type": "integer", "description": "Optional Cycles OPTIX samples override"},
+                        "out_local_dir": {"type": "string", "description": "Optional local directory to download renders into"},
+                        "detach": {"type": "boolean", "description": "Return immediately after submitting detached render job"},
+                    },
+                    "required": ["notebook_id"],
+                },
+            },
+            {
+                "name": "molab_3d_convert",
+                "description": "Convert & optimize 3D assets (.blend/.glb/.obj/.fbx/.stl) on cloud Blender with optional decimation, grounding & normal repair.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "notebook_id": {"type": "string", "description": "Target notebook pod ID"},
+                        "input_asset": {"type": "string", "description": "Local or remote input asset path"},
+                        "output_asset": {"type": "string", "description": "Local or remote output asset path"},
+                        "decimate_ratio": {"type": "number", "description": "Optional decimation ratio (0.05..0.99)"},
+                        "center_ground": {"type": "boolean", "description": "Center X/Y and align bottom to Z=0"},
+                        "recalc_normals": {"type": "boolean", "description": "Recalculate outward face normals"},
+                    },
+                    "required": ["notebook_id", "input_asset", "output_asset"],
+                },
+            },
         ]
 
     def execute_tool(self, name: str, args: Dict[str, Any]) -> Any:
@@ -933,6 +1005,81 @@ class MoLabMCPServer:
         elif name == "molab_gallery_info":
             gm = GalleryManager(self.client)
             return gm.get_template_info(args["slug"])
+
+        elif name == "molab_job_wait":
+            collected_logs: List[str] = []
+            res = self.job_manager.wait_job(
+                job_id=args["job_id"],
+                timeout=float(args.get("timeout", 600.0)),
+                follow_logs=True,
+                on_log=collected_logs.append,
+                download_dir=args.get("download_dir"),
+            )
+            res["logs"] = "".join(collected_logs)[-4000:]
+            return res
+
+        elif name == "molab_3d_doctor":
+            from molab_cli.studio3d import probe_3d_environment
+            session = SandboxSession(args["notebook_id"], client=self.client)
+            return probe_3d_environment(session)
+
+        elif name == "molab_3d_inspect":
+            from molab_cli.studio3d import inspect_3d_asset
+            session = SandboxSession(args["notebook_id"], client=self.client)
+            return inspect_3d_asset(
+                args["asset_path"],
+                session=session,
+                spike_threshold=float(args.get("spike_threshold", 1.8)),
+            )
+
+        elif name == "molab_3d_render":
+            from pathlib import Path as _Path
+            from molab_cli.studio3d import Studio3DManager
+            session = SandboxSession(args["notebook_id"], client=self.client)
+            mgr = Studio3DManager(session, job_manager=self.job_manager)
+            logs_buf: List[str] = []
+            wait_flag = not bool(args.get("detach", False))
+            mode = args.get("mode", "draft")
+            if args.get("asset_path"):
+                res = mgr.run_asset(
+                    asset_path=args["asset_path"],
+                    mode=mode,
+                    samples=int(args["samples"]) if args.get("samples") is not None else None,
+                    views=args.get("views"),
+                    out_local_dir=args.get("out_local_dir"),
+                    wait=wait_flag,
+                    on_log=logs_buf.append if wait_flag else None,
+                )
+            elif args.get("project_dir") and args.get("entry_script"):
+                rdir = f"/workspace/{_Path(args['project_dir']).resolve().name}"
+                res = mgr.run_project(
+                    local_dir=args["project_dir"],
+                    remote_dir=rdir,
+                    entry_script=args["entry_script"],
+                    mode=mode,
+                    samples=int(args["samples"]) if args.get("samples") is not None else None,
+                    views=args.get("views"),
+                    out_local_dir=args.get("out_local_dir"),
+                    wait=wait_flag,
+                    on_log=logs_buf.append if wait_flag else None,
+                )
+            else:
+                raise ValueError("Provide asset_path OR (project_dir + entry_script)")
+            if wait_flag:
+                res["logs"] = "".join(logs_buf)[-4000:]
+            return res
+
+        elif name == "molab_3d_convert":
+            from molab_cli.studio3d import convert_3d_asset
+            session = SandboxSession(args["notebook_id"], client=self.client)
+            return convert_3d_asset(
+                session,
+                input_asset=args["input_asset"],
+                output_asset=args["output_asset"],
+                decimate_ratio=float(args["decimate_ratio"]) if args.get("decimate_ratio") is not None else None,
+                center_ground=bool(args.get("center_ground", False)),
+                recalc_normals=bool(args.get("recalc_normals", False)),
+            )
 
         raise ValueError(f"Unknown tool: {name}")
 

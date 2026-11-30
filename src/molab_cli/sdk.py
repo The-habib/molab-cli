@@ -107,6 +107,94 @@ class Pod:
             env=env,
         )
 
+    def wait_job(
+        self,
+        job_id: str,
+        poll_interval: float = 2.5,
+        timeout: Optional[float] = None,
+        follow_logs: bool = True,
+        on_log: Optional[Any] = None,
+        download_dir: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Wait for a background job with non-blocking HTTP log streaming."""
+        return self._job_manager.wait_job(
+            job_id=job_id,
+            poll_interval=poll_interval,
+            timeout=timeout,
+            follow_logs=follow_logs,
+            on_log=on_log,
+            download_dir=download_dir,
+        )
+
+    # -------------------------------------------------------------------------
+    # 3D Studio & Blender OPTIX Subsystem
+    # -------------------------------------------------------------------------
+
+    def probe_3d(self) -> Dict[str, Any]:
+        """Inspect GPU VRAM, Blender binary, OPTIX devices, PTX cache, and FFmpeg readiness."""
+        from molab_cli.studio3d import probe_3d_environment
+        return probe_3d_environment(self.session)
+
+    def setup_3d(self, blender_version: str = "5.0.1") -> Dict[str, Any]:
+        """Idempotently install Blender Linux x64, X11/GL runtime libs, FFmpeg, and warm OPTIX cache."""
+        from molab_cli.studio3d import setup_blender_runtime
+        return setup_blender_runtime(self.session, blender_version=blender_version)
+
+    def inspect_3d(self, asset_path: str, spike_threshold: float = 1.8) -> Dict[str, Any]:
+        """Audit geometry bounds, Solidify spikes, packed textures, and scene metadata."""
+        from molab_cli.studio3d import inspect_3d_asset
+        return inspect_3d_asset(asset_path, session=self.session, spike_threshold=spike_threshold)
+
+    def studio_render(
+        self,
+        local_dir: Optional[str] = None,
+        remote_dir: str = "/workspace/project",
+        entry_script: str = "build_scene.py",
+        asset_path: Optional[str] = None,
+        mode: str = "draft",
+        out_local_dir: Optional[str] = None,
+        **kwargs: Any,
+    ) -> Dict[str, Any]:
+        """Delta-sync 3D project OR auto-shoot a 3D asset on Cycles OPTIX, stream logs, and pull outputs."""
+        from molab_cli.studio3d import Studio3DManager
+        mgr = Studio3DManager(self.session, job_manager=self._job_manager)
+        if asset_path:
+            return mgr.run_asset(
+                asset_path=asset_path,
+                mode=mode,
+                out_local_dir=out_local_dir,
+                **kwargs,
+            )
+        if not local_dir:
+            raise ValueError("Provide either local_dir or asset_path")
+        return mgr.run_project(
+            local_dir=local_dir,
+            remote_dir=remote_dir,
+            entry_script=entry_script,
+            mode=mode,
+            out_local_dir=out_local_dir,
+            **kwargs,
+        )
+
+    def convert_3d(
+        self,
+        input_asset: str,
+        output_asset: str,
+        decimate_ratio: Optional[float] = None,
+        center_ground: bool = False,
+        recalc_normals: bool = False,
+    ) -> Dict[str, Any]:
+        """Convert and optimize a 3D asset (.blend/.glb/.obj/.fbx/.stl) on the cloud pod."""
+        from molab_cli.studio3d import convert_3d_asset
+        return convert_3d_asset(
+            self.session,
+            input_asset=input_asset,
+            output_asset=output_asset,
+            decimate_ratio=decimate_ratio,
+            center_ground=center_ground,
+            recalc_normals=recalc_normals,
+        )
+
     def service_status(self, port: int = 8000) -> Dict[str, Any]:
         """Check application health of model server."""
         return self.services.get_service_status(port=port)

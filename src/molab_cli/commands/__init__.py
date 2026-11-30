@@ -10,6 +10,7 @@ from molab_cli.commands.compute import COMPUTE_COMMANDS
 from molab_cli.commands.files import FILES_COMMANDS
 from molab_cli.commands.gateway import GATEWAY_COMMANDS
 from molab_cli.commands.jobs import JOBS_COMMANDS
+from molab_cli.commands.studio import STUDIO_COMMANDS
 from molab_cli.commands.system import SYSTEM_COMMANDS
 
 ALL_COMMANDS = (
@@ -18,6 +19,7 @@ ALL_COMMANDS = (
     + FILES_COMMANDS
     + GATEWAY_COMMANDS
     + JOBS_COMMANDS
+    + STUDIO_COMMANDS
     + SYSTEM_COMMANDS
 )
 

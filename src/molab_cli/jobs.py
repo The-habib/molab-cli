@@ -186,10 +186,12 @@ class JobManager:
         setup_cmd = f"mkdir -p {remote_dir} {artifacts_dir}"
         executor.execute(setup_cmd, timeout=12.0)
 
-        # Build runner wrapper that captures exit code reliably
-        # The wrapper redirects command stdout/stderr to run.log and saves $? to exit_file
+        # Build newline-safe runner wrapper that captures exit code reliably even with comments or trailing &
         wrapped_command = (
-            f"( {command} ) > {remote_log} 2>&1 ; echo $? > {exit_file}"
+            "{\n"
+            f"{command.rstrip()}\n"
+            f"}} > {remote_log} 2>&1\n"
+            f"echo $? > {exit_file}"
         )
 
         remote_pid = executor.execute_background(
@@ -253,10 +255,30 @@ class JobManager:
                 jobs.append(d)
             return jobs
 
+    def _finalize_exit_code(self, session: SandboxSession, job_id: str, exit_code_str: str) -> Dict[str, Any]:
+        """Persist COMPLETED/FAILED state from raw remote exit_code content and scan artifacts."""
+        try:
+            exit_code = int(exit_code_str.strip())
+        except ValueError:
+            exit_code = 1
+
+        new_status = "COMPLETED" if exit_code == 0 else "FAILED"
+        now = time.time()
+        self._update_job_status(
+            job_id,
+            status=new_status,
+            exit_code=exit_code,
+            completed_at=now,
+        )
+        job = self.get_job(job_id)
+        self._scan_and_register_artifacts(session, job_id, f"{job['remote_dir']}/artifacts")
+        return self.get_job(job_id)
+
     def refresh_job_status(self, job_id: str) -> Dict[str, Any]:
         """
         Poll and synchronize job status with remote pod state.
-        Handles process completion, pod expiration (LOST), and exit code harvesting.
+        Uses a fast zero-WebSocket HTTP check for exit_code before falling back to PTY probes,
+        preventing race conditions and zombie PID false negatives.
         """
         job = self.get_job(job_id)
         if job["status"] in ("COMPLETED", "FAILED", "CANCELLED", "LOST"):
@@ -281,31 +303,27 @@ class JobManager:
             )
             return self.get_job(job_id)
 
-        # Check if exit_code file exists
+        # Fast HTTP-first probe on real SandboxSession objects (avoids WS handshakes once finished)
+        if type(session).__name__ == "SandboxSession" and hasattr(session, "read_file_http"):
+            raw_exit = session.read_file_http(exit_file, timeout=8.0)
+            if isinstance(raw_exit, str) and raw_exit.strip().lstrip("-").isdigit():
+                return self._finalize_exit_code(session, job_id, raw_exit)
+
+        # Check if exit_code file exists via WS fallback
         has_exit_file = executor.execute(f"[ -f {exit_file} ] && echo 1 || echo 0", timeout=8.0).stdout.strip() == "1"
 
         if has_exit_file:
             exit_code_str = executor.execute(f"cat {exit_file}", timeout=8.0).stdout.strip()
-            try:
-                exit_code = int(exit_code_str)
-            except ValueError:
-                exit_code = 1
+            return self._finalize_exit_code(session, job_id, exit_code_str)
 
-            new_status = "COMPLETED" if exit_code == 0 else "FAILED"
-            now = time.time()
-            self._update_job_status(
-                job_id,
-                status=new_status,
-                exit_code=exit_code,
-                completed_at=now,
-            )
-            # Register output artifacts automatically
-            self._scan_and_register_artifacts(session, job_id, f"{job['remote_dir']}/artifacts")
-            return self.get_job(job_id)
-
-        # Exit file does not exist yet. Check if remote PID is still executing
+        # Exit file does not exist yet. Check if remote PID is still executing (non-zombie)
         is_alive = executor.is_process_running(remote_pid)
         if not is_alive:
+            # Re-check exit_file once to prevent a race if process wrote exit_code right after initial check
+            if executor.execute(f"[ -f {exit_file} ] && echo 1 || echo 0", timeout=8.0).stdout.strip() == "1":
+                exit_code_str = executor.execute(f"cat {exit_file}", timeout=8.0).stdout.strip()
+                return self._finalize_exit_code(session, job_id, exit_code_str)
+
             # Process died without leaving exit_code (OOM killer or hard crash)
             now = time.time()
             self._update_job_status(
@@ -321,7 +339,7 @@ class JobManager:
         return job
 
     def cancel_job(self, job_id: str) -> Dict[str, Any]:
-        """Terminate a running remote job and reflect true remote confirmation status."""
+        """Terminate a running remote job and reconcile already-finished state before cancelling."""
         job = self.get_job(job_id)
         if job["status"] not in ("RUNNING", "PENDING"):
             return job
@@ -329,12 +347,19 @@ class JobManager:
         session = SandboxSession(job["notebook_id"])
         cancellation_status = "CANCELLED"
         error_msg = "Job was cancelled by user."
+        exit_file = f"{job['remote_dir']}/exit_code"
 
         try:
             session.resolve()
+            # Reconcile first if job finished right before cancel was requested
+            if type(session).__name__ == "SandboxSession" and hasattr(session, "read_file_http"):
+                raw_exit = session.read_file_http(exit_file, timeout=6.0)
+                if isinstance(raw_exit, str) and raw_exit.strip().lstrip("-").isdigit():
+                    return self._finalize_exit_code(session, job_id, raw_exit)
+
             executor = RemoteExecutor(session)
             executor.kill_process(job["remote_pid"], signal=15)
-            # Verify termination
+            # Verify termination (if zombie/dead or exit_code just appeared, reconcile honestly)
             if executor.is_process_running(job["remote_pid"]) is True:
                 executor.kill_process(job["remote_pid"], signal=9)
                 if executor.is_process_running(job["remote_pid"]) is True:
@@ -358,7 +383,7 @@ class JobManager:
         return self.get_job(job_id)
 
     def get_job_logs(self, job_id: str, tail_lines: int = 100) -> str:
-        """Fetch remote execution logs for the job."""
+        """Fetch remote execution logs for the job (HTTP-first, PTY tail fallback)."""
         job = self.get_job(job_id)
         session = SandboxSession(job["notebook_id"])
         try:
@@ -367,6 +392,68 @@ class JobManager:
             return executor.read_logs(job["remote_log_path"], tail_lines=tail_lines)
         except Exception as e:
             return f"[Error fetching live logs from pod: {e}]"
+
+    def get_job_log_delta(self, job_id: str, offset: int = 0) -> Tuple[str, int]:
+        """Fetch only newly appended log output since character offset over HTTP."""
+        job = self.get_job(job_id)
+        session = SandboxSession(job["notebook_id"])
+        session.resolve()
+        full_txt = None
+        if hasattr(session, "read_file_http"):
+            full_txt = session.read_file_http(job["remote_log_path"], timeout=15.0)
+        if full_txt is None:
+            executor = RemoteExecutor(session)
+            full_txt = executor.read_logs(job["remote_log_path"], tail_lines=1000)
+        if not full_txt:
+            return "", offset
+        if len(full_txt) <= offset:
+            return "", len(full_txt)
+        return full_txt[offset:], len(full_txt)
+
+    def wait_job(
+        self,
+        job_id: str,
+        poll_interval: float = 2.5,
+        timeout: Optional[float] = None,
+        follow_logs: bool = True,
+        on_log: Optional[Any] = None,
+        download_dir: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        Block until a detached background job finishes, streaming incremental HTTP log deltas cleanly
+        without holding open an interactive PTY connection.
+        """
+        t0 = time.time()
+        offset = 0
+        terminal_states = ("COMPLETED", "FAILED", "CANCELLED", "LOST")
+
+        while True:
+            if follow_logs:
+                try:
+                    delta, offset = self.get_job_log_delta(job_id, offset=offset)
+                    if delta and on_log:
+                        on_log(delta)
+                except Exception:
+                    pass
+
+            job = self.refresh_job_status(job_id)
+            if job["status"] in terminal_states:
+                # Drain any trailing log lines flushed right at exit
+                if follow_logs:
+                    try:
+                        delta, offset = self.get_job_log_delta(job_id, offset=offset)
+                        if delta and on_log:
+                            on_log(delta)
+                    except Exception:
+                        pass
+                if download_dir and job["status"] == "COMPLETED":
+                    self.download_artifacts(job_id, download_dir)
+                return job
+
+            if timeout is not None and (time.time() - t0) >= timeout:
+                raise TimeoutError(f"Timed out after {timeout}s waiting for job {job_id}")
+
+            time.sleep(poll_interval)
 
     def _update_job_status(
         self,

@@ -96,3 +96,67 @@ def clear_active_notebook_id() -> None:
     if "active_notebook_id" in cfg:
         del cfg["active_notebook_id"]
         save_config(cfg)
+
+
+SESSION_CACHE_FILE = CONFIG_DIR / "session_cache.json"
+
+
+def _session_cache_path() -> Path:
+    return CONFIG_DIR / "session_cache.json"
+
+
+def get_cached_sandbox_session(notebook_id: str, min_ttl_seconds: int = 90) -> Optional[Dict[str, Any]]:
+    """
+    Return cached sandbox token payload if still valid and not running under pytest.
+    """
+    import os
+    import time
+
+    if os.environ.get("PYTEST_CURRENT_TEST") or os.environ.get("MOLAB_NO_SESSION_CACHE"):
+        return None
+    cache_path = _session_cache_path()
+    if not cache_path.exists():
+        return None
+    try:
+        data = json.loads(cache_path.read_text(encoding="utf-8"))
+        entry = data.get(notebook_id)
+        if not isinstance(entry, dict):
+            return None
+        expires_at = entry.get("expires_at")
+        if expires_at is not None:
+            # Handle millisecond vs second epoch safely
+            exp_sec = expires_at / 1000.0 if expires_at > 1e12 else float(expires_at)
+            if exp_sec - min_ttl_seconds <= time.time():
+                return None
+        if entry.get("sandbox_id") and entry.get("auth_token"):
+            return entry
+    except Exception:
+        pass
+    return None
+
+
+def set_cached_sandbox_session(notebook_id: str, token_obj: Dict[str, Any]) -> None:
+    """Persist resolved sandbox session tokens to avoid redundant inspect scrapes."""
+    import os
+    import sys
+
+    if os.environ.get("PYTEST_CURRENT_TEST") or os.environ.get("MOLAB_NO_SESSION_CACHE"):
+        return
+    if not token_obj or not token_obj.get("sandbox_id") or not token_obj.get("auth_token"):
+        return
+    cache_path = _session_cache_path()
+    try:
+        CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+        data: Dict[str, Any] = {}
+        if cache_path.exists():
+            data = json.loads(cache_path.read_text(encoding="utf-8"))
+        data[notebook_id] = {
+            "sandbox_id": token_obj.get("sandbox_id"),
+            "auth_token": token_obj.get("auth_token"),
+            "expires_at": token_obj.get("expires_at"),
+        }
+        cache_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        if sys.platform != "win32":
+            cache_path.chmod(0o600)
+    except Exception:
+        pass

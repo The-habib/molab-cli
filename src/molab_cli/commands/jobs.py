@@ -91,15 +91,32 @@ def cmd_job_submit(target_or_cmd: str, command: Optional[str], name: Optional[st
 
 
 
+def _emit_job_log(chunk: str) -> None:
+    """Flush job log deltas immediately for both TTYs and non-interactive agents."""
+    sys.stdout.write(chunk)
+    sys.stdout.flush()
+
+
 @job_group.command("list")
 @click.option("--limit", default=25, help="Max jobs to display")
+@click.option("-r", "--refresh", is_flag=True, help="Refresh currently RUNNING jobs against live pods before printing")
 @click.option("-j", "--json", "as_json", is_flag=True, help="Output jobs as JSON")
-def cmd_job_list(limit: int, as_json: bool):
+def cmd_job_list(limit: int, refresh: bool, as_json: bool):
     """List historic and active background jobs."""
     import time
     from molab_cli.jobs import JobManager
     jm = JobManager()
     jobs = jm.list_jobs(limit=limit)
+    if refresh:
+        refreshed_jobs = []
+        for j in jobs:
+            if j.get("status") in ("RUNNING", "PENDING"):
+                try:
+                    j = jm.refresh_job_status(j["id"])
+                except Exception:
+                    pass
+            refreshed_jobs.append(j)
+        jobs = refreshed_jobs
     if as_json:
         print(json.dumps(jobs, indent=2))
         return
@@ -151,12 +168,62 @@ def cmd_job_status(job_id: str, as_json: bool):
 @job_group.command("logs")
 @click.argument("job_id")
 @click.option("--tail", default=100, help="Number of lines to tail")
-def cmd_job_logs(job_id: str, tail: int):
-    """Fetch execution logs for a background job."""
+@click.option("-f", "--follow", is_flag=True, help="Stream log deltas live via HTTP until job completion")
+@click.option("--poll", default=2.5, type=float, help="Follow poll interval in seconds")
+def cmd_job_logs(job_id: str, tail: int, follow: bool, poll: float):
+    """Fetch execution logs for a background job (optionally streaming live via HTTP)."""
     from molab_cli.jobs import JobManager
     jm = JobManager()
-    logs = jm.get_job_logs(job_id, tail_lines=tail)
-    console.print(logs)
+    if not follow:
+        logs = jm.get_job_logs(job_id, tail_lines=tail)
+        console.print(logs, markup=False)
+        return
+
+    final_job = jm.wait_job(
+        job_id,
+        poll_interval=poll,
+        follow_logs=True,
+        on_log=_emit_job_log,
+    )
+    if final_job.get("status") != "COMPLETED":
+        raise SystemExit(int(final_job.get("exit_code") or 1))
+
+
+@job_group.command("wait")
+@click.argument("job_id")
+@click.option("--poll", default=2.5, type=float, help="Status poll interval in seconds")
+@click.option("--timeout", default=None, type=float, help="Max wait timeout in seconds")
+@click.option("--quiet", is_flag=True, help="Suppress live log output while waiting")
+@click.option("--download", "download_dir", default=None, help="Download job artifacts on completion")
+@click.option("-j", "--json", "as_json", is_flag=True, help="Output final job JSON")
+def cmd_job_wait(
+    job_id: str,
+    poll: float,
+    timeout: Optional[float],
+    quiet: bool,
+    download_dir: Optional[str],
+    as_json: bool,
+):
+    """Block cleanly until a background job finishes, streaming logs over HTTP and checking artifacts."""
+    from molab_cli.jobs import JobManager
+    jm = JobManager()
+    on_log = None if (quiet or as_json) else _emit_job_log
+    job = jm.wait_job(
+        job_id,
+        poll_interval=poll,
+        timeout=timeout,
+        follow_logs=not quiet and not as_json,
+        on_log=on_log,
+        download_dir=download_dir,
+    )
+    if as_json:
+        print(json.dumps(job, indent=2))
+    else:
+        st = job.get("status")
+        style = "bold green" if st == "COMPLETED" else "bold red"
+        console.print(f"\n[{style}]Job {job_id}: {st} (exit {job.get('exit_code')})[/{style}]")
+    if job.get("status") != "COMPLETED":
+        raise SystemExit(int(job.get("exit_code") or 1))
 
 
 

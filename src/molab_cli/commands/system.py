@@ -103,7 +103,17 @@ def cmd_status(as_json: bool):
 @click.argument("notebook_id")
 @click.argument("command", required=False)
 @click.option("--timeout", default=30.0, help="Execution timeout in seconds")
-def cmd_exec(notebook_id: str, command: Optional[str], timeout: float):
+@click.option("-w", "--workdir", default=None, help="Remote working directory")
+@click.option("-d", "--detach", is_flag=True, help="Submit as detached background job via setsid/nohup")
+@click.option("--exit-code/--no-exit-code", default=True, help="Propagate remote exit code cleanly")
+def cmd_exec(
+    notebook_id: str,
+    command: Optional[str],
+    timeout: float,
+    workdir: Optional[str],
+    detach: bool,
+    exit_code: bool,
+):
     """Execute a bash command inside the remote CoreWeave sandbox container."""
     client = MoLabClient()
     if command is None:
@@ -130,13 +140,117 @@ def cmd_exec(notebook_id: str, command: Optional[str], timeout: float):
             handle_cli_error(e, title="Remote Execution Target Failed")
             return
 
+    if detach:
+        from molab_cli.jobs import JobManager
+        jm = JobManager()
+        try:
+            job = jm.submit_job(notebook_id=target_nb, command=actual_cmd, workdir=workdir)
+            console.print(
+                f"[green]✔ Detached job launched:[/green] [bold cyan]{job['id']}[/bold cyan] (PID {job['remote_pid']})\n"
+                f"Stream logs: [bold]molab job logs {job['id']} -f[/bold] | Wait: [bold]molab job wait {job['id']}[/bold]"
+            )
+        except Exception as e:
+            handle_cli_error(e, title="Detached Launch Failed")
+        return
+
+    from molab_cli.execution import RemoteExecutor
     session = SandboxSession(target_nb, client=client)
+    executor = RemoteExecutor(session)
     with console.status(f"[bold cyan]Executing on remote pod ({session.notebook_id})...[/bold cyan]"):
         try:
-            out = session.execute_command(actual_cmd, timeout=timeout)
-            console.print(out, markup=False)
+            res = executor.execute(actual_cmd, workdir=workdir, timeout=timeout)
         except Exception as e:
             handle_cli_error(e, title="Remote Execution Failed")
+            return
+
+    if res.stdout:
+        console.print(res.stdout, markup=False)
+    if exit_code and res.exit_code != 0:
+        raise SystemExit(int(res.exit_code))
+
+
+def _emit_raw_stream(chunk: str) -> None:
+    """Flush log delta directly without pipe buffering or line wrapping."""
+    import sys
+    sys.stdout.write(chunk)
+    sys.stdout.flush()
+
+
+@click.command("run")
+@click.argument("arg1", metavar="[NOTEBOOK_ID|COMMAND]")
+@click.argument("arg2", required=False, metavar="[COMMAND]")
+@click.option("--sync", "sync_local", default=None, help="Local directory to delta-sync before running")
+@click.option("--remote-dir", default="/workspace/project", help="Remote working/sync directory (default: /workspace/project)")
+@click.option("--pull", "pull_local", default=None, help="Local destination folder to download --pull-remote outputs into")
+@click.option("--pull-remote", default=None, help="Remote output file or directory to pull upon completion")
+@click.option("--name", default=None, help="Job name")
+@click.option("--timeout", type=float, default=1800.0, help="Max wait timeout in seconds")
+@click.option("-d", "--detach", is_flag=True, help="Return immediately after launching detached job")
+def cmd_run(
+    arg1: str,
+    arg2: Optional[str],
+    sync_local: Optional[str],
+    remote_dir: str,
+    pull_local: Optional[str],
+    pull_remote: Optional[str],
+    name: Optional[str],
+    timeout: float,
+    detach: bool,
+):
+    """End-to-end cloud runner: delta-sync -> detached launch -> live HTTP log stream -> pull results."""
+    client = MoLabClient()
+    if arg2 is None:
+        cmd_str = arg1
+        nb_arg = None
+    else:
+        nb_arg = arg1
+        cmd_str = arg2
+
+    try:
+        target_nb = resolve_target_notebook(client, nb_arg, require_running=True)
+    except Exception as e:
+        handle_cli_error(e, title="Run Target Resolution Failed")
+        return
+
+    from molab_cli.jobs import JobManager
+    from molab_cli.transfer import TransferManager
+
+    session = SandboxSession(target_nb, client=client)
+    tm = TransferManager(session)
+    if sync_local:
+        _emit_raw_stream(f"[1/3] Delta-syncing {sync_local} -> {remote_dir}...\n")
+        sync_res = tm.sync_dir(sync_local, remote_dir)
+        _emit_raw_stream(f"[sync] Uploaded {sync_res['to_upload_count']} file(s) ({sync_res['unchanged_count']} unchanged)\n")
+
+    jm = JobManager()
+    job = jm.submit_job(notebook_id=target_nb, command=cmd_str, name=name, workdir=remote_dir)
+    if detach:
+        console.print(f"[bold green]✔ Submitted detached run:[/bold green] {job['id']} (follow: [bold]molab job logs {job['id']} -f[/bold])")
+        return
+
+    _emit_raw_stream(f"[2/3] Submitted {job['id']} (PID {job['remote_pid']}) — streaming HTTP logs...\n")
+    final_job = jm.wait_job(
+        job["id"],
+        poll_interval=2.5,
+        timeout=timeout,
+        follow_logs=True,
+        on_log=_emit_raw_stream,
+    )
+
+    if final_job.get("status") != "COMPLETED":
+        console.print(f"\n[bold red]✘ Run failed (status={final_job.get('status')}, exit={final_job.get('exit_code')})[/bold red]")
+        raise SystemExit(int(final_job.get("exit_code") or 1))
+
+    if pull_local and pull_remote:
+        _emit_raw_stream(f"[3/3] Pulling {pull_remote} -> {pull_local}...\n")
+        is_dir = tm._is_remote_dir(pull_remote)
+        if is_dir:
+            tm.download_dir(pull_remote, pull_local)
+        else:
+            tm.download_file(pull_remote, pull_local)
+        console.print(f"[bold green]✔ Pulled {pull_remote} -> {pull_local}[/bold green]")
+
+    console.print(f"[bold green]✔ Completed {job['id']}[/bold green]")
 
 
 
@@ -762,6 +876,7 @@ SYSTEM_COMMANDS = [
     cmd_login,
     cmd_status,
     cmd_exec,
+    cmd_run,
     cmd_shell,
     cmd_install,
     cmd_doctor,

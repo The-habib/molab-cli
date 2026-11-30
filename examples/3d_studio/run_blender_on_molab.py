@@ -1,30 +1,37 @@
 """
-Reproducible Cloud 3D Rendering Example using MoLab SDK.
-Uploads modular Blender 5.0 Python scripts to an idle NVIDIA RTX PRO 6000 Blackwell pod,
-renders Cycles OPTIX frames with 0 bytes of local GPU usage, and pulls finished artifacts back.
+Reproducible Cloud 3D Rendering Example using MoLab SDK (`MoLabSDK` / `Pod`).
+Probes Blender OPTIX readiness, delta-syncs modular scripts cleanly,
+runs Cycles OPTIX with unbuffered HTTP log streaming, and pulls finished renders & GLBs.
 """
 
 from pathlib import Path
 from molab_cli.sdk import MoLabSDK
 
 
-def render_on_blackwell(local_project_dir: str, remote_dir: str, entry_script: str, output_file: str):
+def render_on_blackwell(local_project_dir: str, remote_dir: str, entry_script: str, out_local_dir: str):
     sdk = MoLabSDK()
     pod = sdk.get_free_pod()
     if not pod:
         raise RuntimeError("No idle Blackwell 96GB pod available. Launch one with: molab create --blackwell")
 
-    print(f"Target Blackwell Pod: {pod.id}")
-    pod.sync(local_project_dir, remote_dir)
+    print(f"Target Blackwell Pod: {pod.notebook_id}")
+    env = pod.probe_3d()
+    if not env.get("ready"):
+        pod.setup_3d()
 
-    job = pod.submit_job(
-        command=f"/workspace/blender/blender -b -P {remote_dir}/{entry_script}",
-        name=f"blender-{Path(local_project_dir).name}",
-        workdir=remote_dir,
+    result = pod.studio_render(
+        local_dir=local_project_dir,
+        remote_dir=remote_dir,
+        entry_script=entry_script,
+        mode="final",
+        out_local_dir=out_local_dir,
+        auto_sheet=True,
+        on_log=lambda chunk: print(chunk, end="", flush=True),
     )
-    print(f"Submitted detached Cycles OPTIX job: {job['id']}")
-    print("Inspect live progress via: molab job logs", job["id"], "--tail 30")
-    return job
+    print(f"\nCompleted job {result['job']['id']} | Pulled {len(result['pulled'])} file(s)")
+    if result.get("sheet"):
+        print(f"Studio contact sheet -> {result['sheet']}")
+    return result
 
 
 if __name__ == "__main__":
@@ -33,5 +40,5 @@ if __name__ == "__main__":
         local_project_dir="./cnc_mechanism",
         remote_dir="/workspace/showcase/cnc_mechanism",
         entry_script="build_mechanism.py",
-        output_file="/workspace/showcase/cnc_mechanism/renders/cam_three_quarter.png",
+        out_local_dir="./renders_cnc_final",
     )

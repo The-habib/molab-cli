@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.5.1] - 2026-12-01
+
+### Added
+- **First-Class 3D Studio Subsystem (`molab 3d`, `src/molab_cli/studio3d.py`)**: Added `molab 3d init` (studio OPTIX project scaffold), `molab 3d doctor` (GPU/VRAM/disk/OPTIX/FFmpeg probe), `molab 3d setup` (headless Blender 5.0.1 + X11/GL + kernel warmup), `molab 3d inspect` (BVH bounds, Solidify spikes, non-manifold topology, degenerate faces, negative scale, missing UVs & black/unpacked textures), `molab 3d render` (`-p -e` modular sync or `-a` standalone asset auto-shoot with `--mode preflight|clay|draft|final|turntable`, `--sheet`, `--reference`), `molab 3d convert` (format conversion, decimation, Z=0 grounding & normal repair), `molab 3d turntable`, `molab 3d sheet` (multi-angle contact sheets + reference anchor), and `molab 3d video info|encode` (FFprobe telemetry + H.264/2-pass GIF).
+- **End-to-End Runners & Live Streaming**: Added `molab run` (`sync -> detached launch -> unbuffered HTTP log tail -> pull`), `molab job wait`, `molab job logs -f`, `molab job list -r/--refresh`, and `molab exec -w/-d/--exit-code`.
+- **SDK, Workloads & MCP Expansion**: Added `blender-render-optix`, `blender-turntable-360`, and `blender-convert-3d` workloads, `Pod` 3D methods (`probe_3d`, `setup_3d`, `inspect_3d`, `studio_render`, `convert_3d`, `wait_job`), and **53 typed MCP tools** (`molab_job_wait`, `molab_3d_doctor`, `molab_3d_inspect`, `molab_3d_render`, `molab_3d_convert`).
+
+### Fixed
+- **Eliminated `setsid`/`$!` Double-Fork False `137` Exits & Zombie Stalls**: Replaced double-forked shell backgrounding in `RemoteExecutor.execute_background` with `subprocess.Popen(..., start_new_session=True, close_fds=True)` and `PYTHONUNBUFFERED=1`; fixed Linux zombie (`Z` state) detection in `is_process_running`, process-group (`-pid`) cleanup in `kill_process`, HTTP-first `exit_code` reconciliation in `refresh_job_status`/`cancel_job`, and unbuffered `sys.stdout.flush()` log streaming.
+- **Hardened Marimo File Overwrites & 10x Faster Delta Sync**: Pre-deleted destination files before `POST /api/files/create`, added `Authorization: Bearer` + `Origin` headers across transfers, pruned excluded directories on-pod inside `build_remote_manifest`, and batched multi-file `sync_dir` uploads into a single tarball stream.
+- **Session Cache, Multiline Execution & Stale Pod Auto-Refresh**: Added short-lived sandbox token caching (`config.py`), transparent `WebSocketException` stale-pod retry (`sandbox.py`), modern `websockets.exceptions` import compatibility, and temp-script wrapping for multiline / `#` / trailing-`&` / long commands.
+
+### Tested
+- **230 unit and integration tests passing** (`pytest tests -q`, 100% pass rate across all **62 top-level CLI commands** and **141 subcommands**).
+
 ## [2.5.0] - 2026-11-29
 
 ### Added

@@ -9,6 +9,7 @@ import json
 import os
 import re
 import select
+import shlex
 import socketserver
 import subprocess
 import sys
@@ -26,9 +27,15 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 import websockets
+from websockets.exceptions import WebSocketException
 
 from molab_cli.client import MoLabClient
-from molab_cli.config import get_active_notebook_id, set_active_notebook_id
+from molab_cli.config import (
+    get_active_notebook_id,
+    get_cached_sandbox_session,
+    set_active_notebook_id,
+    set_cached_sandbox_session,
+)
 from molab_cli.exceptions import MissingPodError, SandboxOfflineError
 from molab_cli.logger import get_logger
 
@@ -214,9 +221,18 @@ class SandboxSession:
 
 
     def resolve(self, force_refresh: bool = False) -> None:
-        """Resolve sandbox host and token from live notebook page."""
+        """Resolve sandbox host and token from live notebook page (with short-lived local cache)."""
         if self._resolved and not force_refresh:
             return
+
+        if not force_refresh:
+            cached = get_cached_sandbox_session(self.notebook_id)
+            if cached:
+                self.sandbox_id = cached.get("sandbox_id")
+                self.auth_token = cached.get("auth_token")
+                self.expires_at = cached.get("expires_at")
+                self._resolved = True
+                return
 
         info = self.client.inspect_notebook(self.notebook_id)
         session_b64 = info.get("session_token_b64")
@@ -255,6 +271,7 @@ class SandboxSession:
         self.auth_token = token_obj.get("auth_token")
         self.expires_at = token_obj.get("expires_at")
         self._resolved = True
+        set_cached_sandbox_session(self.notebook_id, token_obj)
 
     @property
     def base_url(self) -> str:
@@ -262,15 +279,24 @@ class SandboxSession:
         return f"https://{self.sandbox_id}.sb.molab.run"
 
     @property
+    def auth_headers(self) -> Dict[str, str]:
+        """Standard Bearer + Origin headers accepted by Marimo 0.25+ REST endpoints."""
+        self.resolve()
+        return {
+            "Authorization": f"Bearer {self.auth_token}",
+            "Origin": f"https://{self.sandbox_id}.sb.molab.run",
+        }
+
+    @property
     def ws_terminal_url(self) -> str:
         self.resolve()
         rows, cols = self._get_terminal_size()
-        return f"wss://{self.sandbox_id}.sb.molab.run/terminal/ws?access_token={self.auth_token}&access_token={self.auth_token}&token={self.auth_token}&rows={rows}&cols={cols}"
+        return f"wss://{self.sandbox_id}.sb.molab.run/terminal/ws?access_token={self.auth_token}&token={self.auth_token}&rows={rows}&cols={cols}"
 
     def check_health(self) -> Dict[str, Any]:
         """Check health status of the sandbox via HTTP."""
         self.resolve()
-        url = f"{self.base_url}/api/status?access_token={self.auth_token}&access_token={self.auth_token}&token={self.auth_token}"
+        url = f"{self.base_url}/api/status?access_token={self.auth_token}&token={self.auth_token}"
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
         with urllib.request.urlopen(req, timeout=8) as resp:
             return json.loads(resp.read().decode("utf-8"))
@@ -320,24 +346,74 @@ class SandboxSession:
     def execute_command(self, cmd: str, timeout: float = 25.0) -> str:
         """
         Execute a one-shot bash command inside the sandbox pod and return stdout/stderr.
+        Automatically invalidates stale cached tokens and retries once if pod restarted.
         """
         self.resolve()
-        try:
-            loop = asyncio.get_running_loop()
-        except RuntimeError:
-            loop = None
 
-        if loop and loop.is_running():
-            from concurrent.futures import ThreadPoolExecutor
-            with ThreadPoolExecutor(max_workers=1) as executor:
-                future = executor.submit(asyncio.run, self._async_execute(cmd, timeout))
-                return future.result()
-        else:
+        def _run_once() -> str:
+            try:
+                loop = asyncio.get_running_loop()
+            except RuntimeError:
+                loop = None
+            if loop and loop.is_running():
+                from concurrent.futures import ThreadPoolExecutor
+                with ThreadPoolExecutor(max_workers=1) as executor:
+                    return executor.submit(asyncio.run, self._async_execute(cmd, timeout)).result()
             return asyncio.run(self._async_execute(cmd, timeout))
+
+        try:
+            return _run_once()
+        except (WebSocketException, OSError):
+            self.resolve(force_refresh=True)
+            return _run_once()
+
+    def _upload_temp_text_sync(self, content: str, prefix: str = "_cmd", suffix: str = ".sh") -> str:
+        """Upload arbitrary UTF-8 script/payload text cleanly to /tmp via native HTTP API."""
+        self.resolve()
+        fname = f"{prefix}_{uuid.uuid4().hex[:8]}{suffix}"
+        upload_url = f"{self.base_url}/api/files/create?access_token={self.auth_token}&token={self.auth_token}"
+        files = {"file": (fname, content.encode("utf-8"), "text/plain")}
+        data = {"path": "/tmp", "type": "file", "name": fname}
+        with httpx.Client(timeout=30.0) as client:
+            resp = client.post(upload_url, headers=self.auth_headers, data=data, files=files)
+            resp.raise_for_status()
+        return f"/tmp/{fname}"
+
+    def read_file_http(self, remote_path: str, timeout: float = 15.0) -> Optional[str]:
+        """Fast non-blocking text download over native Marimo HTTP endpoint (bypasses PTY WS)."""
+        self.resolve()
+        url = f"{self.base_url}/api/files/download?path={remote_path}&access_token={self.auth_token}&token={self.auth_token}"
+        try:
+            with httpx.Client(timeout=timeout) as client:
+                resp = client.get(url, headers=self.auth_headers)
+                if resp.status_code == 200:
+                    return resp.text
+        except Exception as e:
+            logger.debug("read_file_http failed for %s: %s", remote_path, e)
+        return None
 
     async def _async_execute(self, cmd: str, timeout: float) -> str:
         uri = self.ws_terminal_url
-        async with websockets.connect(uri) as ws:
+        cmd_s = cmd.strip()
+        temp_remote_script: Optional[str] = None
+        needs_script = (
+            "\n" in cmd_s
+            or "#" in cmd_s
+            or bool(re.search(r"(?<!&)&\s*$", cmd_s))
+            or bool(re.search(r"\bexit\b", cmd_s))
+            or len(cmd_s) > 1500
+        )
+        if needs_script:
+            b64_cmd = base64.b64encode((cmd_s + "\n").encode("utf-8")).decode("ascii")
+            if len(b64_cmd) < 2800:
+                exec_expr = f"echo '{b64_cmd}' | base64 -d | bash"
+            else:
+                temp_remote_script = self._upload_temp_text_sync(cmd_s + "\n", prefix="_exec", suffix=".sh")
+                exec_expr = f"bash {temp_remote_script}; _rc=$?; rm -f {temp_remote_script}; (exit $_rc)"
+        else:
+            exec_expr = cmd_s
+
+        async with websockets.connect(uri, ping_interval=10, ping_timeout=10) as ws:
             # Drain initial prompt / welcome text
             await asyncio.sleep(0.3)
             try:
@@ -351,7 +427,11 @@ class SandboxSession:
             end_token = f"___END_{uuid.uuid4().hex[:6]}___"
             e1, e2 = end_token[:6], end_token[6:]
 
-            wrapped_cmd = f"printf \"%s%s\\n\" \"{s1}\" \"{s2}\" ; {cmd.strip()} ; printf \"\\n%s%s:%s\\n\" \"{e1}\" \"{e2}\" \"$?\"\n"
+            wrapped_cmd = (
+                f"printf \"%s%s\\n\" \"{s1}\" \"{s2}\" ; "
+                f"{exec_expr} ; "
+                f"printf \"\\n%s%s:%s\\n\" \"{e1}\" \"{e2}\" \"$?\"\n"
+            )
             await ws.send(wrapped_cmd)
 
             out_chunks = []
@@ -470,17 +550,19 @@ class SandboxSession:
                 tar_size = os.path.getsize(temp_tar)
 
                 # Upload tarball to pod /tmp via native HTTP
-                upload_url = f"{self.base_url}/api/files/create?access_token={self.auth_token}&access_token={self.auth_token}&token={self.auth_token}"
+                upload_url = f"{self.base_url}/api/files/create?access_token={self.auth_token}&token={self.auth_token}"
                 try:
                     with open(temp_tar, "rb") as tf:
                         files = {"file": (tar_name, tf, "application/gzip")}
                         data = {"path": "/tmp", "type": "file", "name": tar_name}
                         with httpx.Client(timeout=120.0) as client:
-                            resp = client.post(upload_url, data=data, files=files)
+                            resp = client.post(upload_url, headers=self.auth_headers, data=data, files=files)
                             resp.raise_for_status()
                 except Exception as e:
                     curl_cmd = [
                         "curl", "-s", "-f", "-X", "POST",
+                        "-H", f"Authorization: Bearer {self.auth_token}",
+                        "-H", f"Origin: {self.base_url}",
                         upload_url,
                         "-F", "path=/tmp",
                         "-F", "type=file",
@@ -500,7 +582,7 @@ class SandboxSession:
 
         # Handle single file push
         filename = os.path.basename(p)
-        if remote_path and (remote_path.endswith("/") or self.execute_command(f"[ -d {remote_path} ] && echo 1 || echo 0").strip() == "1"):
+        if remote_path and (remote_path.endswith("/") or self.execute_command(f"[ -d {shlex.quote(remote_path)} ] && echo 1 || echo 0").strip() == "1"):
             dest_dir = remote_path.rstrip("/")
             dest_name = filename
             dest = f"{dest_dir}/{dest_name}"
@@ -511,21 +593,23 @@ class SandboxSession:
 
         file_size = os.path.getsize(p)
 
-        # Ensure parent destination directory exists on pod
-        self.execute_command(f"mkdir -p {dest_dir}")
+        # Ensure parent dir AND remove existing file first (Marimo /api/files/create silently skips overwriting existing files)
+        self.execute_command(f"mkdir -p {shlex.quote(dest_dir)} && rm -f {shlex.quote(dest)}")
 
         # Stream directly via native Marimo HTTP multipart file upload API
-        upload_url = f"{self.base_url}/api/files/create?access_token={self.auth_token}&access_token={self.auth_token}&token={self.auth_token}"
+        upload_url = f"{self.base_url}/api/files/create?access_token={self.auth_token}&token={self.auth_token}"
         try:
             with open(p, "rb") as f:
                 files = {"file": (dest_name, f, "application/octet-stream")}
                 data = {"path": dest_dir, "type": "file", "name": dest_name}
                 with httpx.Client(timeout=120.0) as client:
-                    resp = client.post(upload_url, data=data, files=files)
+                    resp = client.post(upload_url, headers=self.auth_headers, data=data, files=files)
                     resp.raise_for_status()
         except Exception as e:
             curl_cmd = [
                 "curl", "-s", "-f", "-X", "POST",
+                "-H", f"Authorization: Bearer {self.auth_token}",
+                "-H", f"Origin: {self.base_url}",
                 upload_url,
                 "-F", f"path={dest_dir}",
                 "-F", "type=file",
@@ -561,13 +645,13 @@ class SandboxSession:
                 download_url = f"{self.base_url}/api/files/download?path=/tmp/{tar_name}&access_token={self.auth_token}&token={self.auth_token}"
                 try:
                     with httpx.Client(timeout=120.0) as client:
-                        with client.stream("GET", download_url) as resp:
+                        with client.stream("GET", download_url, headers=self.auth_headers) as resp:
                             resp.raise_for_status()
                             with open(temp_local_tar, "wb") as f:
                                 for chunk in resp.iter_bytes(chunk_size=65536):
                                     f.write(chunk)
                 except Exception:
-                    subprocess.run(["curl", "-s", "-f", "-L", "-o", temp_local_tar, download_url], check=True)
+                    subprocess.run(["curl", "-s", "-f", "-L", "-H", f"Authorization: Bearer {self.auth_token}", "-o", temp_local_tar, download_url], check=True)
 
                 os.makedirs(dest_p, exist_ok=True)
                 extract_target = os.path.dirname(dest_p) if not os.path.isdir(dest_p) else dest_p
@@ -587,7 +671,7 @@ class SandboxSession:
         download_url = f"{self.base_url}/api/files/download?path={remote_path}&access_token={self.auth_token}&token={self.auth_token}"
         try:
             with httpx.Client(timeout=120.0) as client:
-                with client.stream("GET", download_url) as resp:
+                with client.stream("GET", download_url, headers=self.auth_headers) as resp:
                     resp.raise_for_status()
                     with open(dest_p, "wb") as f:
                         for chunk in resp.iter_bytes(chunk_size=65536):
@@ -595,6 +679,7 @@ class SandboxSession:
         except Exception as e:
             curl_cmd = [
                 "curl", "-s", "-f", "-L",
+                "-H", f"Authorization: Bearer {self.auth_token}",
                 "-o", dest_p,
                 download_url
             ]
@@ -849,11 +934,11 @@ class SandboxSession:
         """Synchronously upload a JSON request payload to pod /tmp using in-memory multipart upload."""
         self.resolve()
         req_name = f"_req_{uuid.uuid4().hex[:8]}.json"
-        upload_url = f"{self.base_url}/api/files/create?access_token={self.auth_token}&access_token={self.auth_token}&token={self.auth_token}"
+        upload_url = f"{self.base_url}/api/files/create?access_token={self.auth_token}&token={self.auth_token}"
         files = {"file": (req_name, json_bytes, "application/json")}
         data = {"path": "/tmp", "type": "file", "name": req_name}
         with httpx.Client(timeout=30.0) as client:
-            resp = client.post(upload_url, data=data, files=files)
+            resp = client.post(upload_url, headers=self.auth_headers, data=data, files=files)
             resp.raise_for_status()
         return req_name
 
@@ -861,11 +946,11 @@ class SandboxSession:
         """Upload a JSON request payload to pod /tmp using native Marimo multipart upload in memory."""
         self.resolve()
         req_name = f"_req_{uuid.uuid4().hex[:8]}.json"
-        upload_url = f"{self.base_url}/api/files/create?access_token={self.auth_token}&access_token={self.auth_token}&token={self.auth_token}"
+        upload_url = f"{self.base_url}/api/files/create?access_token={self.auth_token}&token={self.auth_token}"
         files = {"file": (req_name, json_bytes, "application/json")}
         data = {"path": "/tmp", "type": "file", "name": req_name}
         async with httpx.AsyncClient(timeout=30.0) as client:
-            resp = await client.post(upload_url, data=data, files=files)
+            resp = await client.post(upload_url, headers=self.auth_headers, data=data, files=files)
             resp.raise_for_status()
         return req_name
 

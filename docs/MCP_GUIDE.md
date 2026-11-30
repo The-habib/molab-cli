@@ -1,6 +1,6 @@
 # MoLab Model Context Protocol (MCP) Studio-Grade Guide
 
-The MoLab CLI includes a high-performance Model Context Protocol (MCP) server that exposes **48 typed tools** to AI agents across **Claude Desktop**, **Cursor IDE**, and **Google Antigravity**.
+The MoLab CLI includes a high-performance Model Context Protocol (MCP) server that exposes **53 typed tools** to AI agents across **Claude Desktop**, **Cursor IDE**, and **Google Antigravity**.
 
 The server implements the Model Context Protocol over standard input/output (`stdio`) and provides direct access to CoreWeave NVIDIA RTX PRO 6000 Blackwell (96GB VRAM) cloud pods.
 
@@ -39,7 +39,7 @@ python3 -m molab_cli.mcp
 
 ---
 
-## 2. Tool Catalog by Category (48 Typed Tools)
+## 2. Tool Catalog by Category (53 Typed Tools)
 
 ### Category A: Pod Discovery & Diagnostics
 1. **`molab_doctor`**: Audit authentication, network latency, system dependencies (`curl`, `ffmpeg`, `jq`), and active pods.
@@ -154,6 +154,18 @@ python3 -m molab_cli.mcp
     * *Arguments:* `query` (string).
 48. **`molab_gallery_info`**: Fetch metadata, description, and source repository links for a gallery recipe.
     * *Arguments:* `slug` (string).
+
+### Category J: 3D Studio & Async HTTP Wait (v2.5.1+)
+49. **`molab_job_wait`**: Wait cleanly for a detached background job using non-blocking HTTP exit polling and incremental HTTP log deltas.
+    * *Arguments:* `job_id` (string), `timeout` (optional number), `download_dir` (optional string).
+50. **`molab_3d_doctor`**: Audit remote pod GPU VRAM, free disk, headless Blender OPTIX/CUDA devices, PTX cache, and FFmpeg readiness.
+    * *Arguments:* `notebook_id` (string).
+51. **`molab_3d_inspect`**: Audit a `.blend`/`.glb`/`.obj`/`.fbx`/`.stl` asset for BVH dimensions, Solidify spikes, non-manifold edges, degenerate faces, negative scales, missing UVs, and textures.
+    * *Arguments:* `notebook_id` (string), `asset_path` (string), `spike_threshold` (optional number).
+52. **`molab_3d_render`**: Delta-sync a modular Blender project (`project_dir` + `entry_script`) OR auto-shoot a standalone asset (`asset_path`) in `preflight`, `clay`, `draft`, `final`, or `turntable` OPTIX modes and pull outputs.
+    * *Arguments:* `notebook_id` (string), `project_dir` (optional string), `entry_script` (optional string), `asset_path` (optional string), `mode` (optional enum), `views` (optional string), `samples` (optional int), `out_local_dir` (optional string), `detach` (optional bool).
+53. **`molab_3d_convert`**: Convert and optimize 3D assets (`.blend`/`.glb`/`.obj`/`.fbx`/`.stl`) on the cloud pod with optional polygon decimation, Z=0 floor grounding, and outward normal repair.
+    * *Arguments:* `notebook_id` (string), `input_asset` (string), `output_asset` (string), `decimate_ratio` (optional number), `center_ground` (optional bool), `recalc_normals` (optional bool).
 
 ---
 

@@ -5,6 +5,7 @@ video enhancement, audio transcription, and machine learning pipelines.
 """
 
 from dataclasses import dataclass, field
+import shlex
 from typing import Any, Callable, Dict, List, Optional
 
 from molab_cli.exceptions import CapabilityUnsupportedError, ValidationError
@@ -138,6 +139,88 @@ class WorkloadRegistry:
                 "port": {"type": "integer", "required": False, "description": "HTTP port (default: 8000)"},
             },
             command_builder=build_vllm_cmd,
+        ))
+
+        # 4. Headless Blender 5.0 OPTIX 3D Render
+        def build_blender_optix_cmd(params: Dict[str, Any]) -> str:
+            target = params["script_or_blend"]
+            q_target = shlex.quote(target)
+            if target.endswith(".blend"):
+                return f"/workspace/blender/blender -b {q_target} -E CYCLES -o /workspace/jobs/artifacts/render_#### -f 1"
+            return f"/workspace/blender/blender -b -P {q_target}"
+
+        self.register(WorkloadManifest(
+            name="blender-render-optix",
+            version="1.0.0",
+            category="3d-studio",
+            description="Headless Blender 5.0 Cycles OPTIX + OpenImageDenoise photorealistic GPU rendering.",
+            min_vram_gb=8.0,
+            required_gpu=True,
+            required_packages=[],
+            parameters={
+                "script_or_blend": {"type": "string", "required": True, "description": "Remote .py builder script or .blend file"},
+            },
+            command_builder=build_blender_optix_cmd,
+        ))
+
+        # 5. 360-Degree Turntable + H.264 MP4 Encode
+        def build_turntable_cmd(params: Dict[str, Any]) -> str:
+            asset = shlex.quote(params["asset_path"])
+            frames = int(params.get("frames", 96))
+            fps = int(params.get("fps", 24))
+            out_mp4 = shlex.quote(params.get("output_mp4", "/workspace/jobs/artifacts/turntable_360.mp4"))
+            return (
+                f"/workspace/blender/blender -b {asset} -E CYCLES -o /workspace/jobs/artifacts/_turn_#### -s 1 -e {frames} -a && "
+                f"ffmpeg -y -framerate {fps} -i /workspace/jobs/artifacts/_turn_%04d.png -c:v libx264 -pix_fmt yuv420p -crf 16 {out_mp4}"
+            )
+
+        self.register(WorkloadManifest(
+            name="blender-turntable-360",
+            version="1.0.0",
+            category="3d-studio",
+            description="Automated 360-degree Cycles OPTIX orbital turntable + H.264 MP4 video encode.",
+            min_vram_gb=8.0,
+            required_gpu=True,
+            required_packages=[],
+            parameters={
+                "asset_path": {"type": "string", "required": True, "description": "Remote .blend scene file"},
+                "frames": {"type": "integer", "required": False, "description": "Frame count (default: 96)"},
+                "fps": {"type": "integer", "required": False, "description": "Video FPS (default: 24)"},
+                "output_mp4": {"type": "string", "required": False, "description": "Output MP4 path"},
+            },
+            command_builder=build_turntable_cmd,
+        ))
+
+        # 6. Universal 3D Format Conversion & Decimation
+        def build_convert_3d_cmd(params: Dict[str, Any]) -> str:
+            from molab_cli.studio3d import build_asset_convert_script
+            import base64 as _b64
+            script_src = build_asset_convert_script(
+                input_asset=params["input_asset"],
+                output_asset=params.get("output_asset", "/workspace/jobs/artifacts/converted.glb"),
+                decimate_ratio=params.get("decimate"),
+                center_ground=bool(params.get("center_ground", False)),
+                recalc_normals=bool(params.get("recalc_normals", False)),
+            )
+            b64 = _b64.b64encode(script_src.encode("utf-8")).decode("ascii")
+            return f"echo '{b64}' | base64 -d > /tmp/_wl_conv.py && /workspace/blender/blender -b -P /tmp/_wl_conv.py && rm -f /tmp/_wl_conv.py"
+
+        self.register(WorkloadManifest(
+            name="blender-convert-3d",
+            version="1.0.0",
+            category="3d-studio",
+            description="Convert & optimize 3D assets (.blend/.glb/.obj/.fbx/.stl) with decimation, grounding & normal repair.",
+            min_vram_gb=2.0,
+            required_gpu=False,
+            required_packages=[],
+            parameters={
+                "input_asset": {"type": "string", "required": True, "description": "Remote input asset path"},
+                "output_asset": {"type": "string", "required": False, "description": "Remote output asset path (default: /workspace/jobs/artifacts/converted.glb)"},
+                "decimate": {"type": "number", "required": False, "description": "Optional polygon decimate ratio (0.05..0.99)"},
+                "center_ground": {"type": "boolean", "required": False, "description": "Center X/Y and sit bottom on Z=0"},
+                "recalc_normals": {"type": "boolean", "required": False, "description": "Repair inverted normals cleanly"},
+            },
+            command_builder=build_convert_3d_cmd,
         ))
 
     def run_workload(

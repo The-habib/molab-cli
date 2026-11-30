@@ -197,3 +197,27 @@ molab push $POD_ID chat_with_pdf.py /workspace/chat_with_pdf.py
 # 4. View visual Open Graph preview
 molab thumbnail $POD_ID -o ~/preview.svg
 ```
+
+
+---
+
+## Recipe 7: Headless 3D Photorealism & Clay-to-Final Pipeline (`molab 3d`)
+
+Use Blackwell 96GB OPTIX RT Cores without storing caches or gigabytes of textures locally:
+
+```bash
+# 1. Verify Blender 5.0.1 OPTIX + FFmpeg readiness
+molab 3d doctor
+molab 3d setup
+
+# 2. Fast 2-second Matte Clay AO silhouette & geometry check + preflight audit
+molab 3d render -p ./my_3d_asset -e build_scene.py --mode clay -o ./renders_clay --sheet
+
+# 3. Inspect exported .blend/.glb topology, UVs, Solidify spikes & packed textures
+molab 3d inspect /workspace/my_3d_asset/renders_final/studio_master.blend --json
+
+# 4. Full 160-sample OPTIX final stills + GLB export + contact showcase sheet + 360° MP4 + GIF
+molab 3d render -p ./my_3d_asset -e build_scene.py --mode final --samples 160 -o ./renders_final --sheet --reference ./concept.jpg
+molab 3d render -p ./my_3d_asset -e build_scene.py --mode turntable --frames 96 -o ./renders_final
+molab 3d video encode ./renders_final/turntable_360.mp4 -o ./renders_final/turntable_preview.gif --fps 20 --width 640 --gif
+```

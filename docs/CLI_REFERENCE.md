@@ -993,3 +993,30 @@ Expose local port 8000 bridge via Cloudflare Quick Tunnel or persistent Named Tu
   # Check active tunnel:
   molab share --status
   ```
+
+
+---
+
+## 19. Headless 3D Studio, End-to-End Runners & Hardened Job Streaming (v2.5.1)
+
+### `molab run [notebook_id] <command>`
+End-to-end cloud runner combining tar-batched delta sync, `start_new_session` detached execution, unbuffered HTTP log streaming, and artifact download:
+* `--sync <dir>`: Delta-sync local directory before execution (`--remote-dir <path>`).
+* `--pull <local_dir>` / `--pull-remote <remote_path>`: Download output files/folders upon completion.
+* `-d, --detach`: Return immediately with Job ID.
+
+### `molab job wait <job_id>` / `molab job logs <job_id> -f` / `molab job list -r`
+* `molab job wait <job_id>`: Non-blocking HTTP exit polling + incremental HTTP log delta streaming without holding open a fragile PTY websocket (`--quiet`, `--timeout`, `--download <dir>`, `-j`).
+* `molab job logs <job_id> -f`: Live-stream HTTP log deltas cleanly until job completion.
+* `molab job list -r`: Refresh open `RUNNING` jobs against live pods before displaying table.
+
+### `molab 3d <subcommand>`
+* `molab 3d doctor [notebook_id]` (`-j`): Audit Blackwell VRAM, free disk, Blender binary, OPTIX/CUDA devices, warmed PTX cache, and FFmpeg/FFprobe.
+* `molab 3d setup [notebook_id]` (`--blender-version 5.0.1`): Idempotently install headless Blender + X11/GL runtime libs + FFmpeg + 1-sample OPTIX warmup.
+* `molab 3d init [dir]`: Scaffold a ready-to-render modular Cycles OPTIX project (`build_scene.py` wired to `MOLAB_3D_*`).
+* `molab 3d inspect [notebook_id] <asset>` (`--spike-threshold 1.8`, `-j`): Deep audit of mesh counts, bounding dimensions, Solidify spikes, non-manifold edges, degenerate faces, negative scales, missing UVs, and unpacked/black textures.
+* `molab 3d render [notebook_id] (-p DIR -e SCRIPT | -a ASSET)` (`--mode preflight|clay|draft|final|turntable`, `--samples`, `--res-scale`, `--views`, `--frames`, `--fps`, `--env KEY=VAL`, `-o DIR`, `-s/--sheet`, `--reference IMG`, `--detach`).
+* `molab 3d convert [notebook_id] <in_asset> -o <out_asset>` (`--decimate`, `--center-ground`, `--recalc-normals`, `--no-pack`, `-j`).
+* `molab 3d turntable [notebook_id] <remote_asset>` (`--frames 96`, `--samples 56`, `--fps 24`, `--pull out.mp4`).
+* `molab 3d sheet -d <renders_dir> -o <out.jpg>` (`--reference concept.jpg`, `--title`, `--subtitle`).
+* `molab 3d video info|encode <target>` (`--pod ID`, `--fps`, `--crf`, `--width`, `--gif`, `-o out`).

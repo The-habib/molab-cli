@@ -10,9 +10,9 @@
 
 [![Version](https://img.shields.io/badge/Release-v2.5.0-06B6D4?style=for-the-badge&logo=python&logoColor=white)](CHANGELOG.md)
 [![Blackwell GPU](https://img.shields.io/badge/NVIDIA-RTX_PRO_6000_Blackwell_96GB-76B900?style=for-the-badge&logo=nvidia&logoColor=white)](#-hardware-specifications)
-[![CLI Commands](https://img.shields.io/badge/CLI-60_Commands-0EA5E9?style=for-the-badge&logo=gnubash&logoColor=white)](#-command-line-reference)
-[![MCP Server](https://img.shields.io/badge/MCP_Server-48_Typed_Tools-8B5CF6?style=for-the-badge&logo=anthropic&logoColor=white)](#-model-context-protocol-mcp)
-[![Tests](https://img.shields.io/badge/Tests-214_Passed_(100%25)-22C55E?style=for-the-badge&logo=pytest&logoColor=white)](docs/TESTING.md)
+[![CLI Commands](https://img.shields.io/badge/CLI-62_Commands-0EA5E9?style=for-the-badge&logo=gnubash&logoColor=white)](#-command-line-reference)
+[![MCP Server](https://img.shields.io/badge/MCP_Server-53_Typed_Tools-8B5CF6?style=for-the-badge&logo=anthropic&logoColor=white)](#-model-context-protocol-mcp)
+[![Tests](https://img.shields.io/badge/Tests-230_Passed_(100%25)-22C55E?style=for-the-badge&logo=pytest&logoColor=white)](docs/TESTING.md)
 [![License](https://img.shields.io/badge/License-MIT-F59E0B?style=for-the-badge)](LICENSE)
 
 <br />
@@ -21,7 +21,7 @@
 [**🖥️ Live UI Screenshots**](#-see-it-in-action--tui--web-control-center) &nbsp;&bull;&nbsp;
 [**🚀 Quick Start**](#-quick-start) &nbsp;&bull;&nbsp;
 [**🏛️ Architecture**](#%EF%B8%8F-system-architecture) &nbsp;&bull;&nbsp;
-[**📖 Commands (60)**](#-command-line-reference) &nbsp;&bull;&nbsp;
+[**📖 Commands (62)**](#-command-line-reference) &nbsp;&bull;&nbsp;
 [**🤖 MCP & SDK**](#-model-context-protocol-mcp) &nbsp;&bull;&nbsp;
 [**📚 Docs**](#-documentation-suite)
 
@@ -31,14 +31,14 @@
 
 ## 🔥 Why MoLab CLI?
 
-Stop fighting browser timeouts, fragile WebSocket shells, and 0-byte local flash limits. **`molab-cli`** (`molab` / `molabctl`) turns ephemeral **NVIDIA RTX PRO 6000 Blackwell (96 GB GDDR7 VRAM)** pods into a permanent, agent-ready supercomputer you control from **Windows, macOS, Linux, Termux, or AI IDEs** — with **0 bytes of checkpoints or render caches stored locally**.
+Stop fighting browser timeouts, fragile WebSocket shells, false process hangs, and 0-byte local flash limits. **`molab-cli`** (`molab` / `molabctl`) turns ephemeral **NVIDIA RTX PRO 6000 Blackwell (96 GB GDDR7 VRAM)** pods into a permanent, agent-ready supercomputer you control from **Windows, macOS, Linux, Termux, or AI IDEs** — with **0 bytes of checkpoints or render caches stored locally**.
 
 | What Old Notebooks Break | How MoLab CLI Solves It |
 | :--- | :--- |
 | **30-minute idle timeout kills long renders/training** | `molab permanent <id>` arms a dual-loop anti-idle keepalive + **100% on-MoLab Vault persistence** inside `/marimo/notebook.py`. |
-| **Terminal PTY crashes over 4,096 bytes on uploads** | Native **HTTP/2 multipart streaming** (`molab push` / `pull` / `sync`) with SHA-256 delta manifests moves gigabytes cleanly. |
-| **Hard to operate headless from scripts or AI agents** | **60 rich CLI commands**, interactive **FastAPI Web Dashboard**, typed **`MoLabSDK`**, and a **48-tool MCP Server**. |
-| **No real proof of cloud GPU production power** | Full **Blender 5.0 OPTIX** 1080p film pipelines, **Natron 2.5 (580 OFX nodes)** VFX compositing, **vLLM 27B+** model hosting, and multi-pod DAG queues. |
+| **Background `nohup`/`setsid` jobs hang or false-exit 137** | `start_new_session=True` Popen spawning + HTTP `exit_code` polling + zombie/PGID cleanup + unbuffered `molab run` & `molab job wait`. |
+| **Terminal PTY crashes over 4KB & overwrites stall** | Pre-delete safe overwrites, Bearer-authenticated HTTP multipart **tar-batch `sync`** (10x faster with remote dir pruning), and chunked HTTP pulls. |
+| **Hard to operate headless 3D/VFX or AI pipelines** | **62 top-level CLI commands (141 subcommands)**, dedicated **`molab 3d`** Cycles OPTIX suite, Web Dashboard, **`MoLabSDK`**, and **53-tool MCP Server**. |
 
 ---
 
@@ -162,20 +162,23 @@ molab capabilities --json    # Inspect platform, GPU SKUs, and runtime capabilit
 ### 3. Pick a Workflow (Interactive Guides)
 
 <details open>
-<summary><b>🎬 Workflow A: Run Headless Blender 5.0 OPTIX / Natron 2.5 VFX on Blackwell 96GB</b></summary>
+<summary><b>🎬 Workflow A: Headless Blender 5.0 OPTIX 3D Studio (`molab 3d`)</b></summary>
 
 ```bash
-# Find an idle GPU pod or launch a fresh 96GB Blackwell instance
-molab free
-molab create --blackwell --title "Blackwell-Render-Farm"
+# Audit pod OPTIX/FFmpeg/disk & auto-provision headless Blender 5.0.1
+molab 3d doctor
+molab 3d setup
 
-# Stream scripts via HTTP/2 (zero PTY 4KB bottlenecks) & render detached
-molab sync ./examples/3d_studio/viktor_hs070_film /workspace/film
-molab job submit <pod_id> "/workspace/blender/blender -b -P /workspace/film/build_horse_film.py" --name "viktor-1080p"
+# Scaffold a new modular OPTIX project, or render any project/raw .glb asset directly
+molab 3d init ./my_prop
+molab 3d render -p ./examples/3d_studio/cnc_mechanism -e build_mechanism.py --mode clay -o ./renders_clay --sheet
+molab 3d render -p ./examples/3d_studio/cnc_mechanism -e build_mechanism.py --mode final -o ./renders_final --sheet
+molab 3d render -a ./model.glb --mode turntable --frames 96 -o ./renders_turn
 
-# Tail progress & download completed renders back home
-molab job logs <job_id> --tail 40
-molab pull <pod_id> /workspace/film/out/viktor_hs070_film_15s_1080p.mp4 ./
+# Audit geometry spikes, topology/UVs & packed textures, convert formats & encode GIFs/MP4s
+molab 3d inspect /workspace/model.blend --json
+molab 3d convert ./highpoly.blend -o ./game_ready.glb --decimate 0.25 --center-ground --recalc-normals
+molab 3d video encode ./renders_turn/turntable_360.mp4 -o ./preview.gif --fps 20 --width 640 --gif
 ```
 
 </details>
@@ -231,9 +234,9 @@ molab storage hf-pull <pod_id> meta-llama/Llama-3-8b --dest /workspace/llama3
 ```mermaid
 flowchart LR
     subgraph Client["Local Client · Termux / Windows / Linux / macOS"]
-        CLI["molab / molabctl CLI & Rich TUI<br/>(60 Commands)"]
+        CLI["molab / molabctl CLI & Rich TUI<br/>(62 Commands · 141 Subcommands)"]
         WEB["FastAPI Web Dashboard<br/>(molab web :8080)"]
-        MCP["MCP JSON-RPC 2.0 Server<br/>(48 Typed Tools)"]
+        MCP["MCP JSON-RPC 2.0 Server<br/>(53 Typed Tools)"]
         SDK["MoLabSDK + SQLite WAL<br/>(jobs.db, DAG Batch, Snapshots)"]
         CLI & WEB & MCP --> SDK
     end
@@ -256,7 +259,7 @@ flowchart LR
 
 ## 📖 Command Line Reference
 
-`molab-cli` exposes **60 top-level commands** (`111` total subcommands) across 6 modular command packages (every query command accepts `--json` for CI and agent pipelines):
+`molab-cli` exposes **62 top-level commands** (`141` total subcommands) across 7 modular command packages (every query command accepts `--json` for CI and agent pipelines):
 
 <details>
 <summary><b>1️⃣ Pod Lifecycle, AI Generation & Telemetry (15 Commands)</b></summary>
@@ -283,7 +286,7 @@ flowchart LR
 | :--- | :--- |
 | `molab push / pull` | Native HTTP/2 streaming file & folder transfers (`-r`) bypassing PTY 4KB limits |
 | `molab sync` | SHA-256 delta synchronization (transfers modified files only; `--dry-run`) |
-| `molab exec / shell` | Non-interactive execution (`exec`) or full root interactive PTY (`shell`) |
+| `molab exec / run / shell` | One-shot execution (`-w/-d`), end-to-end `sync->run->HTTP stream->pull` (`run`), or interactive root PTY (`shell`) |
 | `molab kernel` | Direct `eval`, `status`, `restart`, and `interrupt` inside remote Marimo kernel |
 | `molab file` | Native remote `ls`, `cat`, `info`, `cp`, `mv`, `rm`, `search` |
 | `molab export / cat / download` | Export notebooks to HTML, Markdown, `.ipynb`, Python script, or PDF |
@@ -305,9 +308,10 @@ molab storage rclone-backup|hf-pull|git-clone <id>
 </details>
 
 <details>
-<summary><b>4️⃣ Batch DAG Queues, Workloads, Gallery, AI Serving & Agents</b></summary>
+<summary><b>4️⃣ 3D Studio, Batch DAG Queues, Workloads, Gallery, AI Serving & Agents</b></summary>
 
-- **Jobs & DAG Orchestration:** `molab job` (`submit`/`status`/`logs`/`cancel`/`artifacts`), `molab batch` (`validate`/`submit`/`run`/`status`/`logs`), `molab workload`, `molab notify`
+- **3D Studio (`molab 3d`):** `init`, `doctor`, `setup`, `inspect` (BVH/topology/UVs/textures), `render` (`-p -e` or `-a --mode clay|draft|final|turntable --sheet`), `convert` (`--decimate --center-ground --recalc-normals`), `turntable`, `sheet`, `video info|encode`
+- **Jobs & DAG Orchestration:** `molab job` (`submit`/`list -r`/`status`/`logs -f`/`wait`/`cancel`/`artifacts`), `molab batch` (`validate`/`submit`/`run`/`status`/`logs`), `molab workload`, `molab notify`
 - **AI Gateway & Telemetry:** `molab deploy`, `molab serve`, `molab forward`, `molab share` / `public`, `molab chat`, `molab stats` / `analytics`, `molab perf`, `molab keys`, `molab bridge`
 - **Gallery & Introspection:** `molab gallery` (`110+` community templates), `molab thumbnail`, `molab connections`
 - **Visual & Agent Entrypoints:** `molab ui`, `molab web` / `dashboard`, `molab mcp`, `molab credentials` / `creds`, `molab login`, `molab doctor`, `molab capabilities`
@@ -318,7 +322,7 @@ molab storage rclone-backup|hf-pull|git-clone <id>
 
 ## 🤖 Model Context Protocol (MCP)
 
-Expose **48 typed GPU, transfer, job, vault, and batch tools** directly to **Claude Desktop**, **Cursor**, or **Antigravity**:
+Expose **53 typed GPU, 3D Studio, transfer, job, vault, and batch tools** directly to **Claude Desktop**, **Cursor**, or **Antigravity**:
 
 ```json
 {
@@ -332,14 +336,15 @@ Expose **48 typed GPU, transfer, job, vault, and batch tools** directly to **Cla
 ```
 
 <details>
-<summary><b>📋 Full List of All 48 MCP Tools (`src/molab_cli/mcp.py`)</b></summary>
+<summary><b>📋 Full List of All 53 MCP Tools (`src/molab_cli/mcp.py`)</b></summary>
 
 | Domain | Exposed MCP Tools |
 | :--- | :--- |
 | **Diagnostics & Discovery** | `molab_doctor`, `molab_capabilities`, `molab_list_pods`, `molab_get_free_pod`, `molab_gpu_telemetry`, `molab_usage`, `molab_remote_environment`, `molab_get_connections`, `molab_get_thumbnail`, `molab_service_status` |
+| **3D Studio & Blender OPTIX** | `molab_3d_doctor`, `molab_3d_inspect`, `molab_3d_render`, `molab_3d_convert` |
 | **Execution & Kernel** | `molab_execute`, `molab_kernel_eval`, `molab_kernel_status`, `molab_kernel_restart`, `molab_kernel_interrupt`, `molab_pkg_list`, `molab_run_workload`, `molab_export_notebook` |
 | **Files & Cloud Storage** | `molab_push_file`, `molab_pull_file`, `molab_sync_directory`, `molab_file_list`, `molab_file_details`, `molab_file_search`, `molab_storage_backup`, `molab_storage_restore`, `molab_storage_hf_pull` |
-| **Jobs & Batch DAGs** | `molab_job_submit`, `molab_job_status`, `molab_job_logs`, `molab_job_cancel`, `molab_batch_validate`, `molab_batch_submit`, `molab_batch_status`, `molab_batch_cancel` |
+| **Jobs & Batch DAGs** | `molab_job_submit`, `molab_job_status`, `molab_job_logs`, `molab_job_wait`, `molab_job_cancel`, `molab_batch_validate`, `molab_batch_submit`, `molab_batch_status`, `molab_batch_cancel` |
 | **Permanence & Snapshots** | `molab_make_permanent`, `molab_keepalive_start`, `molab_keepalive_stop`, `molab_keepalive_status`, `molab_vault_pack`, `molab_vault_unpack`, `molab_vault_inspect`, `molab_snapshot_create`, `molab_snapshot_restore`, `molab_snapshot_list` |
 | **Community Gallery** | `molab_gallery_list`, `molab_gallery_search`, `molab_gallery_info` |
 
@@ -360,12 +365,17 @@ if not pod:
 # Arm anti-idle permanence + vault protection
 pod.make_permanent(interval=120, auto_pack=True)
 
-# Sync modular 3D/ML codebase via HTTP/2 delta manifest & run detached OPTIX render
-pod.sync("./examples/3d_studio/cnc_mechanism", "/workspace/cnc_mechanism")
-job = pod.submit_job(
-    command="/workspace/blender/blender -b -P /workspace/cnc_mechanism/build_mechanism.py",
-    name="cnc-optix-render",
-    workdir="/workspace/cnc_mechanism",
+# Probe Blender 5.0 OPTIX readiness, sync via HTTP tar-batch, render & pull outputs
+if not pod.probe_3d().get("ready"):
+    pod.setup_3d()
+
+result = pod.studio_render(
+    local_dir="./examples/3d_studio/cnc_mechanism",
+    remote_dir="/workspace/cnc_mechanism",
+    entry_script="build_mechanism.py",
+    mode="final",
+    out_local_dir="./renders_final",
+    auto_sheet=True,
 )
 ```
 
@@ -398,11 +408,12 @@ molab-cli/
 │   ├── pipeline_manifest.json      # Multi-pod DAG batch manifest
 │   └── 3d_studio/                  # Reproducible Blender 5.0 OPTIX 3D & 15s film scripts
 ├── src/molab_cli/
-│   ├── commands/                   # 6 modular CLI packages (compute, files, jobs, gateway, agent, system)
+│   ├── commands/                   # 7 modular CLI packages (compute, files, jobs, gateway, agent, system, studio)
 │   ├── client.py / backend.py      # Next-Action & Marimo REST/HTTP2/SSE clients + retry backoff
+│   ├── studio3d.py / execution.py  # Blender 5 OPTIX Studio, asset audit/convert, detached session runner
 │   ├── compat.py / db.py / retry.py# Cross-platform process/SQLite WAL/exponential backoff layers
-│   └── web.py / mcp.py / sdk.py    # FastAPI Web Dashboard, 48-tool MCP Server & Python SDK
-└── tests/                          # 214 unit & integration tests (pytest)
+│   └── web.py / mcp.py / sdk.py    # FastAPI Web Dashboard, 53-tool MCP Server & Python SDK
+└── tests/                          # 230 unit & integration tests (pytest)
 ```
 
 ---
